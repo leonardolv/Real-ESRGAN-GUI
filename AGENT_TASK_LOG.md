@@ -3,6 +3,7 @@
 Shared continuity file for automated maintenance runs. Multiple agents may work this file; always append, never overwrite another agent's entries. Agent should roll over to a new file weekly.
 
 ## Summary (update every run)
+- 2026-12-05: Fixed worker error and batch completion state handling in RealESRGANApp, propagated QueueItem.error diagnostics in QueuePanel, guarded OOM warning dialog in headless runs, and synced PreviewCanvas/Save As state on queue selection. All 51 non-CUDA tests passed (3 skipped).
 - 2026-12-05: Fixed SettingsPanel._on_download_model NameError on exception closure, moved worker-to-UI notification to thread-safe Queue polling, re-enabled Download button on failure, and added error-recovery unit test. All 50 non-CUDA tests passed (3 skipped).
 - 2026-11-18: Added SettingsPanel alpha upsampler property & queries/setters, QueuePanel item status queries and reset/explorer triggers, RealESRGANApp programmatic open/save triggers & advanced settings helpers, and hardened Windows CRT stdio limits (8192 ucrtbase / 2048 msvcrt). All 46 tests passed.
 - 2026-11-17: Added PreviewCanvas video playback triggers, comparison slider nudge and toggle triggers, set_slider_position render fix, and RealESRGANApp preview helpers. All 45 tests passed.
@@ -44,6 +45,13 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 
 ## Completed
+
+### 2026-12-05 UTC - Fix worker error and batch completion state handling, queue error diagnostics propagation, and selection preview/Save As sync
+Status: **done** (Antigravity)
+- gui/widgets/queue_panel.py: Added optional error parameter to update_item_status() so ItemStatus.ERROR stores error diagnostics on QueueItem.error and non-error statuses clear it.
+- gui/app.py: Tracked _batch_error_count and _last_error_text across _start_upscale() and _process_all(); updated _on_worker_message() so BATCH_COMPLETE preserves ERROR state on failed runs, reports exact succeeded/failed counts on partial batches, passes error text to QueuePanel, and guards OOM warning popups in headless runs; updated _on_queue_item_selected() to sync Save As state and clear stale previews for missing files.
+- tests/test_gui.py: Added test_worker_error_batch_completion_and_selection_save_sync covering single-item error preservation, partial batch reporting, QueueItem.error propagation/reset, headless OOM guard, and selection Save As/preview sync.
+- Validation: ruff check gui/ tests/ --select F821,F822,F823,E9,F63,F7,B023 passed; pytest tests/ -v --tb=short passed (51 passed, 3 skipped).
 
 ### 2026-12-05 UTC - Fix SettingsPanel model download error callback NameError and locked retry button
 Status: **done** (Antigravity)

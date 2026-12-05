@@ -86,6 +86,8 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         self._is_batch: bool = False
         self._batch_total: int = 0
         self._batch_completed_count: int = 0
+        self._batch_error_count: int = 0
+        self._last_error_text: str = ""
 
         # ---- Build UI ---- #
         self._build_toolbar()
@@ -337,6 +339,8 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         self._is_batch = False
         self._batch_total = 1
         self._batch_completed_count = 0
+        self._batch_error_count = 0
+        self._last_error_text = ""
         self.queue_panel.update_item_status(idx, ItemStatus.PROCESSING)
         self.settings_panel.set_upscale_button_state(False)
         self.progress.start(cancel_callback=self.upscale_ctrl.cancel, batch_total=1)
@@ -382,6 +386,8 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         self._is_batch = len(jobs) > 1
         self._batch_total = len(jobs)
         self._batch_completed_count = 0
+        self._batch_error_count = 0
+        self._last_error_text = ""
         self.settings_panel.set_upscale_button_state(False)
         self.progress.start(cancel_callback=self.upscale_ctrl.cancel, batch_total=len(jobs))
         self.upscale_ctrl.submit_batch(jobs)
@@ -442,14 +448,21 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
                 except Exception:
                     pass
 
+            self._batch_completed_count += 1
             if not self._is_batch:
                 self.progress.finish("✓ Upscaling complete")
                 self.settings_panel.set_upscale_button_state(True)
-                self.toolbar.set_save_enabled(True)
+                self.toolbar.set_save_enabled(bool(output_path))
                 self._status_text.configure(text=f"✓ Saved: {os.path.basename(output_path)}")
             else:
-                self._batch_completed_count += 1
-                self.toolbar.set_save_enabled(True)
+                selected_item = self.queue_panel.get_selected()
+                self.toolbar.set_save_enabled(
+                    bool(
+                        selected_item
+                        and selected_item.status == ItemStatus.COMPLETED
+                        and selected_item.output_path
+                    )
+                )
                 self._status_text.configure(
                     text=f"✓ [{self._batch_completed_count}/{self._batch_total}] Saved: {os.path.basename(output_path)}"
                 )
@@ -459,10 +472,38 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
             d = msg.data or {}
             total = d.get("total", self._batch_completed_count)
             self._is_batch = False
-            self.progress.finish(f"✓ Batch complete ({total} items)")
             self.settings_panel.set_upscale_button_state(True)
-            self.toolbar.set_save_enabled(True)
-            self._status_text.configure(text=f"✓ Batch complete: {total} items processed")
+            selected_item = self.queue_panel.get_selected()
+            save_ready = bool(
+                selected_item
+                and selected_item.status == ItemStatus.COMPLETED
+                and selected_item.output_path
+            )
+            if self._batch_error_count > 0 and self._batch_completed_count == 0:
+                err_summary = self._last_error_text or "All items failed"
+                self.progress.set_error(err_summary)
+                self.toolbar.set_save_enabled(False)
+                if total > 1:
+                    self._status_text.configure(
+                        text=f"Batch failed: {self._batch_error_count}/{total} items errored"
+                    )
+                else:
+                    self._status_text.configure(text=f"Error: {err_summary[:80]}")
+            elif self._batch_error_count > 0:
+                self.progress.finish(
+                    f"Batch complete ({self._batch_completed_count}/{total} succeeded, {self._batch_error_count} failed)"
+                )
+                self.toolbar.set_save_enabled(save_ready)
+                self._status_text.configure(
+                    text=f"Batch complete: {self._batch_completed_count}/{total} succeeded, {self._batch_error_count} failed"
+                )
+            elif total == 1 and self._batch_completed_count == 1:
+                # Single-item run via Process All was already finalized by MsgType.COMPLETE
+                self.toolbar.set_save_enabled(save_ready)
+            else:
+                self.progress.finish(f"✓ Batch complete ({total} items)")
+                self.toolbar.set_save_enabled(save_ready)
+                self._status_text.configure(text=f"✓ Batch complete: {total} items processed")
 
         elif msg.type == MsgType.ERROR:
             if isinstance(msg.data, dict):
@@ -471,6 +512,9 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
             else:
                 error_text = str(msg.data)
                 idx = self.queue_panel.get_selected_index()
+
+            self._batch_error_count += 1
+            self._last_error_text = error_text
 
             if self._is_batch:
                 self.progress.item_finished()
@@ -483,10 +527,15 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
             if idx is None or idx < 0:
                 idx = self.queue_panel.get_selected_index()
             if idx is not None and idx >= 0:
-                self.queue_panel.update_item_status(idx, ItemStatus.ERROR)
+                self.queue_panel.update_item_status(idx, ItemStatus.ERROR, error=error_text)
 
-            # Show error dialog for CUDA OOM
-            if "out of memory" in error_text.lower() or "tile" in error_text.lower():
+            # Show error dialog for CUDA OOM (guarded in headless / test runs)
+            is_headless = (
+                "PYTEST_CURRENT_TEST" in os.environ
+                or os.environ.get("HEADLESS")
+                or os.environ.get("QT_QPA_PLATFORM") == "offscreen"
+            )
+            if not is_headless and ("out of memory" in error_text.lower() or "tile" in error_text.lower()):
                 tk.messagebox.showwarning(
                     "GPU Out of Memory",
                     error_text + "\n\nTry setting Tile Size to 256 or 512 in the settings panel.",
@@ -522,8 +571,11 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
                     self.preview.set_input_image(img)
             except Exception:
                 self.preview.clear()
+        else:
+            self.preview.clear()
 
-        # If completed, also load output
+        # If completed, also load output; otherwise disable Save As
+        save_ready = False
         if item.status == ItemStatus.COMPLETED and item.output_path:
             if os.path.isfile(item.output_path):
                 try:
@@ -532,12 +584,11 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
                     else:
                         out_img = Image.open(item.output_path)
                         self.preview.set_output_image(out_img)
-                    self.toolbar.set_save_enabled(True)
+                    save_ready = True
                 except Exception:
-                    pass
-            else:
-                self.toolbar.set_save_enabled(False)
+                    save_ready = False
 
+        self.toolbar.set_save_enabled(save_ready)
         self._status_text.configure(text=f"Selected: {item.filename}")
 
     # ================================================================== #

@@ -11,6 +11,27 @@
 
 ## Completed
 
+### Task: Fix worker error and batch completion state handling, queue error diagnostics propagation, and selection preview/Save As sync
+- **Completed**: 2026-12-05
+- **Problem / Root Cause**:
+  - `UpscaleController._run_batch()` always emits `MsgType.BATCH_COMPLETE` after processing its job loop, even when running 1 item via `Process All` or when items failed. In `RealESRGANApp._on_worker_message()`, `MsgType.BATCH_COMPLETE` unconditionally called `self.progress.finish(...)` and `self.toolbar.set_save_enabled(True)`, overwriting red `MsgType.ERROR` progress bars and status text with `"Batch complete"` and enabling Save As with no output.
+  - `QueuePanel.update_item_status()` did not store `error` on `QueueItem.error`, so `ThumbnailToolTip` on `ItemStatus.ERROR` items never displayed the actual error message, and resetting status to `QUEUED` did not clear stale errors.
+  - `RealESRGANApp._on_worker_message()` left `tk.messagebox.showwarning` unguarded against headless/offscreen test runs on CUDA OOM errors.
+  - `RealESRGANApp._on_queue_item_selected()` did not disable `Save As` when switching from a completed item to a non-completed item, and did not clear `PreviewCanvas` when the selected item's source file was missing on disk.
+- **Solution & Code Changes**:
+  - `gui/widgets/queue_panel.py`:
+    - Added optional `error: Optional[str] = None` parameter to `QueuePanel.update_item_status()` so error messages persist on `QueueItem.error` for tooltip diagnostics and are cleared when status changes away from `ItemStatus.ERROR`.
+  - `gui/app.py`:
+    - Added `_batch_error_count` and `_last_error_text` tracking on `RealESRGANApp`, reset in `_start_upscale()` and `_process_all()`.
+    - Updated `MsgType.COMPLETE`, `MsgType.ERROR`, and `MsgType.BATCH_COMPLETE` handling in `_on_worker_message()` so failed single-item or all-failed batch runs preserve the error state and keep Save As disabled, partial-failure batches report exact succeeded/failed counts, and `MsgType.ERROR` passes `error=error_text` to `queue_panel.update_item_status()` with a headless guard around `tk.messagebox.showwarning`.
+    - Updated `_on_queue_item_selected()` to clear `PreviewCanvas` when `item.path` is missing and synchronize `toolbar.set_save_enabled(save_ready)` with the selected item's actual completed output state.
+  - `tests/test_gui.py`:
+    - Added `test_worker_error_batch_completion_and_selection_save_sync` verifying error preservation across `BATCH_COMPLETE`, OOM headless dialog guard, `QueueItem.error` propagation and reset clearing, partial batch failure reporting, and selection-driven `Save As` / missing-file preview clearing.
+- **Test Results & Verification Evidence**:
+  - `python -m ruff check gui/ tests/ --select F821,F822,F823,E9,F63,F7,B023`: 0 errors (`All checks passed!`).
+  - `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -v --tb=short`: 51 passed, 3 skipped (pre-existing CUDA/pretrained-model skips), 0 errors.
+- **Status**: Completed
+
 ### Task: Fix SettingsPanel model download error callback NameError, thread-unsafe UI updates, and locked retry button
 - **Completed**: 2026-12-05
 - **Problem / Root Cause**:

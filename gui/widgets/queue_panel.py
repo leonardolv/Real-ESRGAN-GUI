@@ -290,7 +290,12 @@ class QueuePanel(ctk.CTkFrame):
         return False
 
     def update_item_status(
-        self, idx: int, status: ItemStatus, progress: float = 0, output_path: str = ""
+        self,
+        idx: int,
+        status: ItemStatus,
+        progress: float = 0,
+        output_path: str = "",
+        error: Optional[str] = None,
     ) -> None:
         """Update the status of a queue item."""
         if 0 <= idx < len(self._items):
@@ -298,6 +303,11 @@ class QueuePanel(ctk.CTkFrame):
             self._items[idx].progress = progress
             if output_path:
                 self._items[idx].output_path = output_path
+            if status == ItemStatus.ERROR:
+                if error is not None:
+                    self._items[idx].error = error
+            else:
+                self._items[idx].error = None
             self._rebuild_list()
 
     def get_items(self) -> List[QueueItem]:

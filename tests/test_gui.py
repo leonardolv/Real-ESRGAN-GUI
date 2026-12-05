@@ -2031,3 +2031,113 @@ def test_advanced_settings_queue_status_and_app_file_save_triggers(tmp_path):
             app._on_close()
             gc.collect()
 
+
+def test_worker_error_batch_completion_and_selection_save_sync(tmp_path):
+    """Verify error propagation, batch completion state preservation, and selection Save As sync."""
+    from unittest.mock import MagicMock, patch
+    from gui.app import RealESRGANApp
+    from gui.controllers.upscale_controller import MsgType, WorkerMessage
+
+    with patch("gui.app.ModelManager"), \
+         patch("gui.app.UpscaleController") as mock_ctrl_cls, \
+         patch("tkinter.messagebox.showwarning") as mock_warn:
+        mock_ctrl = MagicMock()
+        mock_ctrl.get_gpu_info.return_value = {
+            "name": "NVIDIA GeForce RTX",
+            "total_vram_gb": 8.0,
+            "used_vram_gb": 2.0,
+            "device": "cuda",
+        }
+        mock_ctrl.is_busy = False
+        mock_ctrl_cls.return_value = mock_ctrl
+
+        app = RealESRGANApp()
+        app.withdraw()
+        try:
+            img1 = tmp_path / "first.png"
+            img2 = tmp_path / "second.png"
+            out1 = tmp_path / "first_out.png"
+            Image.new("RGB", (32, 32), color="red").save(img1)
+            Image.new("RGB", (32, 32), color="green").save(img2)
+            Image.new("RGB", (64, 64), color="blue").save(out1)
+
+            app.trigger_open_files([str(img1), str(img2)])
+            assert app.queue_count() == 2
+
+            # 1. Single-item batch failure must preserve error state after BATCH_COMPLETE
+            app._is_batch = False
+            app._batch_total = 1
+            app._batch_completed_count = 0
+            app._batch_error_count = 0
+            app._last_error_text = ""
+            app.settings_panel.set_upscale_button_state(False)
+            app.progress.start(batch_total=1)
+
+            oom_msg = "GPU out of memory! Try setting Tile Size to 256."
+            app._on_worker_message(WorkerMessage(MsgType.ERROR, {"error": oom_msg, "item_index": 0}))
+            app._on_worker_message(WorkerMessage(MsgType.BATCH_COMPLETE, {"total": 1}))
+
+            mock_warn.assert_not_called()
+            assert app.progress_status_text().startswith("❌")
+            assert "out of memory" in app.progress_status_text().lower()
+            assert app.is_save_enabled() is False
+            assert app.settings_panel.is_upscale_enabled() is True
+            assert app.queue_widget.is_item_error(0) is True
+            assert app.queue_widget.get_items()[0].error == oom_msg
+
+            # Resetting status clears item.error
+            assert app.trigger_reset_queue_item_status(0) is True
+            assert app.queue_widget.is_item_queued(0) is True
+            assert app.queue_widget.get_items()[0].error is None
+
+            # 2. Multi-item batch partial failure reports exact succeeded/failed counts
+            app._is_batch = True
+            app._batch_total = 2
+            app._batch_completed_count = 0
+            app._batch_error_count = 0
+            app._last_error_text = ""
+            app.settings_panel.set_upscale_button_state(False)
+            app.progress.start(batch_total=2)
+
+            app._on_worker_message(
+                WorkerMessage(
+                    MsgType.COMPLETE,
+                    {"input_path": str(img1), "output_path": str(out1), "item_index": 0},
+                )
+            )
+            app._on_worker_message(
+                WorkerMessage(
+                    MsgType.ERROR,
+                    {"error": "Corrupt frame", "item_index": 1},
+                )
+            )
+            app._on_worker_message(WorkerMessage(MsgType.BATCH_COMPLETE, {"total": 2}))
+
+            assert app.is_batch_mode() is False
+            assert app.settings_panel.is_upscale_enabled() is True
+            assert "1/2 succeeded, 1 failed" in app.progress_status_text()
+            assert "1/2 succeeded, 1 failed" in app.status_message()
+            assert app.queue_widget.is_item_completed(0) is True
+            assert app.queue_widget.is_item_error(1) is True
+            assert app.queue_widget.get_items()[1].error == "Corrupt frame"
+
+            # 3. Selection switches sync Save As state and clear preview on missing input
+            assert app.trigger_select_queue_index(0) is True
+            assert app.is_save_enabled() is True
+            assert app.preview_has_input() is True
+            assert app.preview_has_output() is True
+
+            assert app.trigger_select_queue_index(1) is True
+            assert app.is_save_enabled() is False
+            assert app.preview_has_output() is False
+
+            # Missing source file clears preview instead of leaving stale image
+            img2.unlink()
+            assert app.trigger_select_queue_index(1) is True
+            assert app.preview_has_input() is False
+            assert app.is_save_enabled() is False
+        finally:
+            app._on_close()
+            gc.collect()
+
+
