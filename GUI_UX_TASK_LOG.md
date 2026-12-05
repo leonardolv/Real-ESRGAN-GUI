@@ -11,6 +11,24 @@
 
 ## Completed
 
+### Task: Fix SettingsPanel model download error callback NameError, thread-unsafe UI updates, and locked retry button
+- **Completed**: 2026-12-05
+- **Problem / Root Cause**:
+  - `SettingsPanel._on_download_model()` (`gui/widgets/settings_panel.py`) captured the `except Exception as e:` variable inside a deferred `self.after(0, lambda: self._model_status.configure(text=f"... {e}"))` closure. Because Python clears `e` when exiting the `except` block, any download failure raised `NameError` in the Tkinter callback loop.
+  - `self._download_btn` was disabled before launching the background download thread and never re-enabled on failure, leaving users unable to retry without restarting or switching models.
+  - Calling Tkinter methods directly from the worker thread risked cross-thread Tcl errors, and `_model_status` lacked `wraplength=240` for long error messages.
+- **Solution & Code Changes**:
+  - `gui/widgets/settings_panel.py`:
+    - Added `wraplength=240` to `self._model_status` so download errors wrap cleanly within the sidebar.
+    - Refactored `_on_download_model()` to pass download results/errors from the background `threading.Thread` to the UI thread via a `queue.Queue` polled by `self.after(20, _poll)` (matching `UpscaleController`), guarding widget existence via `self.winfo_exists()` on the UI thread only.
+    - On error, displays `err_msg` in `#ef4444` error styling and re-enables `self._download_btn` (`state="normal"`).
+  - `tests/test_gui.py`:
+    - Added `TestGUIWidgetsHeadless.test_settings_panel_download_model_error_recovery` verifying zero Tk callback exceptions (`report_callback_exception`), error display, retry button re-enabling, and subsequent download success recovery.
+- **Test Results & Verification Evidence**:
+  - `python -m ruff check gui/ tests/ --select F821,F822,F823,E9,F63,F7,B023`: 0 errors (`All checks passed!`).
+  - `QT_QPA_PLATFORM=offscreen python -m pytest tests/ -v --tb=short`: 50 passed, 3 skipped (pre-existing CUDA/pretrained-model skips), 0 errors.
+- **Status**: Completed
+
 ### Task: SettingsPanel alpha upsampler, QueuePanel status queries/triggers, RealESRGANApp file/save triggers and advanced settings helpers
 - **Completed**: 2026-11-18
 - **Changes**:

@@ -1831,6 +1831,69 @@ class TestGUIWidgetsHeadless:
                 app._on_close()
                 gc.collect()
 
+    def test_settings_panel_download_model_error_recovery(self, ctk_root):
+        """Ensure download errors surface cleanly without NameError and re-enable retry."""
+        import threading
+        import time
+        from unittest.mock import patch
+
+        mm = ModelManager()
+        sp = SettingsPanel(ctk_root, mm)
+        sp.pack()
+
+        callback_errors = []
+        orig_report = ctk_root.report_callback_exception
+        ctk_root.report_callback_exception = lambda exc, val, tb: callback_errors.append(val)
+
+        try:
+            done_event = threading.Event()
+
+            def _failing_download(name: str) -> str:
+                try:
+                    raise RuntimeError("Network timeout")
+                finally:
+                    done_event.set()
+
+            with patch.object(mm, "download_model", side_effect=_failing_download):
+                sp.trigger_download_model()
+                assert done_event.wait(timeout=3.0)
+                deadline = time.monotonic() + 2.0
+                while time.monotonic() < deadline:
+                    ctk_root.update()
+                    if "Network timeout" in sp._model_status.cget("text"):
+                        break
+                    time.sleep(0.02)
+
+            assert callback_errors == []
+            assert "Network timeout" in sp._model_status.cget("text")
+            assert sp._download_btn.cget("state") == "normal"
+
+            # Verify subsequent retry success updates model status cleanly
+            success_event = threading.Event()
+            info = mm.get(sp._model_var.get())
+            assert info is not None
+
+            def _ok_download(name: str) -> str:
+                info.downloaded = True
+                success_event.set()
+                return "ok.pth"
+
+            with patch.object(mm, "download_model", side_effect=_ok_download):
+                sp.trigger_download_model()
+                assert success_event.wait(timeout=3.0)
+                deadline = time.monotonic() + 2.0
+                while time.monotonic() < deadline:
+                    ctk_root.update()
+                    if "Downloaded" in sp._model_status.cget("text"):
+                        break
+                    time.sleep(0.02)
+
+            assert callback_errors == []
+            assert "Downloaded" in sp._model_status.cget("text")
+        finally:
+            ctk_root.report_callback_exception = orig_report
+            sp.destroy()
+
 
 def test_preview_canvas_playback_and_slider_triggers(tmp_path):
     from unittest.mock import patch, MagicMock

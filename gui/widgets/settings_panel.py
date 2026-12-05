@@ -112,6 +112,7 @@ class SettingsPanel(ctk.CTkScrollableFrame):
             self,
             text="",
             font=ctk.CTkFont(size=11),
+            wraplength=240,
             justify="left",
         )
         self._model_status.pack(anchor="w", padx=16, pady=(0, 4))
@@ -518,17 +519,41 @@ class SettingsPanel(ctk.CTkScrollableFrame):
 
     def _on_download_model(self) -> None:
         name = self._model_var.get()
-        self._model_status.configure(text="⏳ Downloading…")
+        default_text_color = ctk.ThemeManager.theme["CTkLabel"]["text_color"]
+        self._model_status.configure(text="⏳ Downloading…", text_color=default_text_color)
         self._download_btn.configure(state="disabled")
-        # Run download in a thread to avoid blocking UI
+        # Run download in a thread and poll result on the UI thread via Queue.
+        import queue
         import threading
-        def _dl():
+
+        result_queue: queue.Queue[tuple[bool, str]] = queue.Queue()
+
+        def _dl() -> None:
             try:
                 self._mm.download_model(name)
-                self.after(0, self._update_model_info)
-            except Exception as e:
-                self.after(0, lambda: self._model_status.configure(text=f"❌ {e}"))
+                result_queue.put((True, ""))
+            except Exception as exc:
+                result_queue.put((False, str(exc) or type(exc).__name__))
+
+        def _poll() -> None:
+            try:
+                if not self.winfo_exists():
+                    return
+            except Exception:
+                return
+            try:
+                ok, err_msg = result_queue.get_nowait()
+            except queue.Empty:
+                self.after(20, _poll)
+                return
+            if ok:
+                self._update_model_info()
+            else:
+                self._model_status.configure(text=f"❌ {err_msg}", text_color="#ef4444")
+                self._download_btn.configure(state="normal")
+
         threading.Thread(target=_dl, daemon=True).start()
+        self.after(20, _poll)
 
     def _browse_output_folder(self) -> None:
         if "PYTEST_CURRENT_TEST" in os.environ or os.environ.get("HEADLESS") or os.environ.get("QT_QPA_PLATFORM") == "offscreen":
