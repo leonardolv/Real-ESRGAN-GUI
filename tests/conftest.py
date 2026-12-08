@@ -53,5 +53,5 @@ except ImportError:
 try:
     import torchvision.transforms.functional as tv_f
     sys.modules["torchvision.transforms.functional_tensor"] = tv_f
-except ImportError:
+except (ImportError, RuntimeError, OSError):
     pass

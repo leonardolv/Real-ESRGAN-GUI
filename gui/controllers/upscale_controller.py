@@ -27,7 +27,7 @@ import sys as _sys
 try:
     import torchvision.transforms.functional as _tv_f
     _sys.modules['torchvision.transforms.functional_tensor'] = _tv_f
-except ImportError:
+except (ImportError, RuntimeError, OSError):
     pass
 
 from gui.controllers.model_manager import ModelManager

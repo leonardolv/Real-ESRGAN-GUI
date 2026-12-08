@@ -44,6 +44,8 @@ class SettingsPanel(ctk.CTkScrollableFrame):
         self._vars: Dict[str, Any] = {}
         self._tooltips: List[ToolTip] = []
         self._category_radios: List[ctk.CTkRadioButton] = []
+        self._download_poll_id: Optional[str] = None
+        self._download_generation: int = 0
 
         self._build_model_section()
         self._build_upscaling_section()
@@ -517,7 +519,20 @@ class SettingsPanel(ctk.CTkScrollableFrame):
         val = round(self._denoise_var.get(), 2)
         self._denoise_value_label.configure(text=f"{val:.2f}")
 
+    def _cancel_download_poll(self) -> None:
+        """Cancel any scheduled model-download polling callback."""
+        self._download_generation += 1
+        poll_id = getattr(self, "_download_poll_id", None)
+        if poll_id is not None:
+            self._download_poll_id = None
+            try:
+                self.after_cancel(poll_id)
+            except Exception:
+                pass
+
     def _on_download_model(self) -> None:
+        self._cancel_download_poll()
+        generation = self._download_generation
         name = self._model_var.get()
         default_text_color = ctk.ThemeManager.theme["CTkLabel"]["text_color"]
         self._model_status.configure(text="⏳ Downloading…", text_color=default_text_color)
@@ -536,6 +551,9 @@ class SettingsPanel(ctk.CTkScrollableFrame):
                 result_queue.put((False, str(exc) or type(exc).__name__))
 
         def _poll() -> None:
+            self._download_poll_id = None
+            if generation != self._download_generation:
+                return
             try:
                 if not self.winfo_exists():
                     return
@@ -544,7 +562,11 @@ class SettingsPanel(ctk.CTkScrollableFrame):
             try:
                 ok, err_msg = result_queue.get_nowait()
             except queue.Empty:
-                self.after(20, _poll)
+                self._download_poll_id = self.after(20, _poll)
+                return
+            if self._model_var.get() != name:
+                # User switched to another model while this download finished.
+                self._update_model_info()
                 return
             if ok:
                 self._update_model_info()
@@ -553,7 +575,7 @@ class SettingsPanel(ctk.CTkScrollableFrame):
                 self._download_btn.configure(state="normal")
 
         threading.Thread(target=_dl, daemon=True).start()
-        self.after(20, _poll)
+        self._download_poll_id = self.after(20, _poll)
 
     def _browse_output_folder(self) -> None:
         if "PYTEST_CURRENT_TEST" in os.environ or os.environ.get("HEADLESS") or os.environ.get("QT_QPA_PLATFORM") == "offscreen":
@@ -710,6 +732,7 @@ class SettingsPanel(ctk.CTkScrollableFrame):
             return None
 
     def destroy(self) -> None:
+        self._cancel_download_poll()
         for tip in self._tooltips:
             try:
                 tip.destroy()

@@ -1894,6 +1894,61 @@ class TestGUIWidgetsHeadless:
             ctk_root.report_callback_exception = orig_report
             sp.destroy()
 
+    def test_settings_panel_download_poll_cancel_and_model_switch_guard(self, ctk_root):
+        """Ensure model switching ignores stale download errors and destroy cancels polling."""
+        import threading
+        import time
+        from unittest.mock import patch
+
+        mm = ModelManager()
+        sp = SettingsPanel(ctk_root, mm)
+        sp.pack()
+        try:
+            gate = threading.Event()
+            done_event = threading.Event()
+
+            def _slow_failing_download(name: str) -> str:
+                gate.wait(timeout=3.0)
+                try:
+                    raise RuntimeError("Old model failed")
+                finally:
+                    done_event.set()
+
+            with patch.object(mm, "download_model", side_effect=_slow_failing_download):
+                sp.trigger_download_model()
+                assert sp._download_poll_id is not None
+
+                # Switch to another model while download is still in flight
+                other_models = [m for m in mm.list_all() if m.name != sp._model_var.get()]
+                assert other_models
+                sp._on_model_changed(other_models[0].display_name)
+                expected_status = sp._model_status.cget("text")
+
+                gate.set()
+                assert done_event.wait(timeout=3.0)
+                deadline = time.monotonic() + 2.0
+                while time.monotonic() < deadline and sp._download_poll_id is not None:
+                    ctk_root.update()
+                    time.sleep(0.02)
+
+                assert "Old model failed" not in sp._model_status.cget("text")
+                assert sp._model_status.cget("text") == expected_status
+
+            # Destroying while a poll is pending must cancel _download_poll_id
+            block_event = threading.Event()
+            with patch.object(mm, "download_model", side_effect=lambda _n: block_event.wait(timeout=1.0)):
+                sp.trigger_download_model()
+                assert sp._download_poll_id is not None
+                sp.destroy()
+                assert sp._download_poll_id is None
+                block_event.set()
+        finally:
+            try:
+                if sp.winfo_exists():
+                    sp.destroy()
+            except Exception:
+                pass
+
 
 def test_preview_canvas_playback_and_slider_triggers(tmp_path):
     from unittest.mock import patch, MagicMock

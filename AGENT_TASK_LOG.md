@@ -3,6 +3,7 @@
 Shared continuity file for automated maintenance runs. Multiple agents may work this file; always append, never overwrite another agent's entries. Agent should roll over to a new file weekly.
 
 ## Summary (update every run)
+- 2026-12-08: Tracked and cancelled SettingsPanel._download_poll_id on destroy and model switches, guarded stale download callbacks, and widened torchvision compatibility shim error handling. 49 passed in tests/test_gui.py.
 - 2026-12-05: Fixed worker error and batch completion state handling in RealESRGANApp, propagated QueueItem.error diagnostics in QueuePanel, guarded OOM warning dialog in headless runs, and synced PreviewCanvas/Save As state on queue selection. All 51 non-CUDA tests passed (3 skipped).
 - 2026-12-05: Fixed SettingsPanel._on_download_model NameError on exception closure, moved worker-to-UI notification to thread-safe Queue polling, re-enabled Download button on failure, and added error-recovery unit test. All 50 non-CUDA tests passed (3 skipped).
 - 2026-11-18: Added SettingsPanel alpha upsampler property & queries/setters, QueuePanel item status queries and reset/explorer triggers, RealESRGANApp programmatic open/save triggers & advanced settings helpers, and hardened Windows CRT stdio limits (8192 ucrtbase / 2048 msvcrt). All 46 tests passed.
@@ -45,6 +46,13 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 
 ## Completed
+
+### 2026-12-08 UTC - Track SettingsPanel download poll timer, isolate model switches, and widen torchvision shim guard
+Status: **done** (Antigravity)
+- gui/widgets/settings_panel.py: Added _download_poll_id, _download_generation, and _cancel_download_poll() called before new downloads and in destroy(); ignored stale download results when the user switches models mid-download.
+- gui/controllers/upscale_controller.py & tests/conftest.py: Widened torchvision.transforms.functional compatibility shim catch to (ImportError, RuntimeError, OSError).
+- tests/test_gui.py: Added test_settings_panel_download_poll_cancel_and_model_switch_guard.
+- Validation: ruff check clean; QT_QPA_PLATFORM=offscreen python -m pytest tests/test_gui.py -q --tb=short (49 passed in 47.35s, 0 errors).
 
 ### 2026-12-05 UTC - Fix worker error and batch completion state handling, queue error diagnostics propagation, and selection preview/Save As sync
 Status: **done** (Antigravity)

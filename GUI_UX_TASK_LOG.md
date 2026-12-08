@@ -11,6 +11,24 @@
 
 ## Completed
 
+### Task: Track and cancel SettingsPanel model-download poll timer on destroy/model switch and guard torchvision import errors
+- **Completed**: 2026-12-08
+- **Problem / Root Cause**:
+  - `SettingsPanel._on_download_model()` (`gui/widgets/settings_panel.py`) scheduled `self.after(20, _poll)` without storing `_download_poll_id` or cancelling it in `SettingsPanel.destroy()`. Switching models while a download was in flight also allowed the previous download's `_poll` callback to overwrite the newly selected model's status label and button state.
+  - `gui/controllers/upscale_controller.py` and `tests/conftest.py` caught only `ImportError` when applying the `torchvision.transforms.functional_tensor` compatibility shim, causing `RuntimeError` (e.g., `operator torchvision::nms does not exist`) or `OSError` to crash GUI startup and test collection.
+- **Solution & Code Changes**:
+  - `gui/widgets/settings_panel.py`:
+    - Added `_download_poll_id`, `_download_generation`, and `_cancel_download_poll()` invoked before new downloads and in `SettingsPanel.destroy()`.
+    - Ignored stale `_poll()` completions after generation changes or model switches (`self._model_var.get() != name`), refreshing `_update_model_info()` instead of overwriting the active model's status.
+  - `gui/controllers/upscale_controller.py` & `tests/conftest.py`:
+    - Expanded `torchvision` shim import guard to catch `(ImportError, RuntimeError, OSError)`.
+  - `tests/test_gui.py`:
+    - Added `test_settings_panel_download_poll_cancel_and_model_switch_guard`.
+- **Test Results & Verification Evidence**:
+  - `python -m ruff check gui/controllers/upscale_controller.py gui/widgets/settings_panel.py tests/conftest.py tests/test_gui.py --select F821,F822,F823,E9,F63,F7,B023`: 0 errors (`All checks passed!`).
+  - `QT_QPA_PLATFORM=offscreen python -m pytest tests/test_gui.py -q --tb=short`: 49 passed in 47.35s, 0 errors (remaining non-GUI model/dataset test modules fail collection on system Python due to host `torchvision::nms` mismatch).
+- **Status**: Completed
+
 ### Task: Fix worker error and batch completion state handling, queue error diagnostics propagation, and selection preview/Save As sync
 - **Completed**: 2026-12-05
 - **Problem / Root Cause**:
