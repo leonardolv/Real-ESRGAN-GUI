@@ -46,7 +46,7 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 ## Completed
 
 ### 2026-12-17T10:30Z - Config persistence robustness (gui/utils/config.py)
-Status: **done** (Claude) - see PR on branch claude/epic-hawking-cdrkve
+Status: **done** (Claude) - see PR #1 (https://github.com/leonardolv/Real-ESRGAN-GUI/pull/1)
 - Root cause: `dict(_DEFAULTS)` was a shallow copy, so the `recent_files` list was the module-level default list. `add_recent_file` mutated it in place: recent files leaked into every later Config instance and `reset()` did not clear them. `_load` merged `{**_DEFAULTS, **stored}` without checking that the JSON was an object (a list crashed the app at startup) or that values had sane types (e.g. `"last_scale": "four"` crashed `SettingsPanel.load_settings`). `_save` opened config.json with "w" and then wrote; a failed `json.dump` left a truncated file and every setting was lost on next launch.
 - Solution: deep-copied defaults, per-key type validation on load (int accepted for float, bool never accepted as a number, None-default keys accept anything), atomic save via temp file + `os.replace` with temp cleanup, `data` returns a deep copy, an RLock backs the "thread-safe" docstring.
 - Validation: new tests/test_config_store.py (7 tests; 6 fail on the old code, all pass now). `xvfb-run pytest tests/test_gui.py tests/test_config_store.py`: 51 passed, 2 failed - both pre-existing and environmental on Linux (patching Windows-only `os.startfile`; fullscreen toggle under a bare Xvfb without a window manager), identical before and after. test_utils/test_model/test_dataset/test_discriminator_arch could not be collected (basicsr not installable here).
