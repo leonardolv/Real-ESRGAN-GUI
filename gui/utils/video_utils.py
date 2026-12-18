@@ -16,6 +16,58 @@ def is_ffmpeg_available() -> bool:
     return find_ffmpeg() is not None
 
 
+def _to_float(value) -> float:
+    """Parse an ffprobe number; "N/A", None and garbage become 0.0."""
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    if result != result or result in (float("inf"), float("-inf")):
+        return 0.0
+    return result
+
+
+def _to_int(value) -> int:
+    """Parse an ffprobe integer; "N/A", None and garbage become 0."""
+    return int(_to_float(value))
+
+
+def _parse_rate(rate) -> float:
+    """Parse a frame rate such as "30000/1001" or "25"; 0.0 if unusable."""
+    if not isinstance(rate, str) or not rate:
+        return 0.0
+    if "/" in rate:
+        num, _, den = rate.partition("/")
+        den_f = _to_float(den)
+        return _to_float(num) / den_f if den_f > 0 else 0.0
+    return _to_float(rate)
+
+
+def _parse_timestamp(value) -> float:
+    """Parse "HH:MM:SS.fff" (Matroska DURATION tag) into seconds."""
+    if not isinstance(value, str) or not value:
+        return 0.0
+    total = 0.0
+    try:
+        for part in value.strip().split(":"):
+            total = total * 60 + float(part)
+    except ValueError:
+        return 0.0
+    return total if total > 0 else 0.0
+
+
+def _tag(tags: dict, prefix: str):
+    """Return the first tag whose upper-cased key starts with *prefix*.
+
+    Matroska writes per-track statistics tags with a language suffix,
+    e.g. "NUMBER_OF_FRAMES-eng".
+    """
+    for key, value in tags.items():
+        if str(key).upper().startswith(prefix):
+            return value
+    return None
+
+
 def get_video_info(video_path: str) -> dict:
     """Return basic metadata for a video file using ffprobe.
 
@@ -54,24 +106,33 @@ def get_video_info(video_path: str) -> dict:
         if not video_stream:
             return {}
 
-        # Parse FPS from avg_frame_rate (e.g. "30000/1001")
-        fps_str = video_stream.get("avg_frame_rate", "0/1")
-        try:
-            num, den = fps_str.split("/")
-            fps = float(num) / float(den) if float(den) != 0 else 0
-        except (ValueError, ZeroDivisionError):
-            fps = 0
+        fps = _parse_rate(video_stream.get("avg_frame_rate"))
+        if fps <= 0:
+            fps = _parse_rate(video_stream.get("r_frame_rate"))
 
-        # Duration
-        fmt = data.get("format", {})
-        duration_s = float(fmt.get("duration", 0))
+        fmt = data.get("format", {}) or {}
+        tags = video_stream.get("tags", {}) or {}
+        duration_s = _to_float(fmt.get("duration"))
+        if duration_s <= 0:
+            duration_s = _to_float(video_stream.get("duration"))
+        if duration_s <= 0:
+            duration_s = _parse_timestamp(_tag(tags, "DURATION"))
+
+        # MP4/MOV carry nb_frames on the stream. Matroska/WebM do not (and
+        # ffprobe may report "N/A"), so fall back to the muxer's frame-count
+        # tag, then to duration * fps.
+        nb_frames = _to_int(video_stream.get("nb_frames"))
+        if nb_frames <= 0:
+            nb_frames = _to_int(_tag(tags, "NUMBER_OF_FRAMES"))
+        if nb_frames <= 0 and duration_s > 0 and fps > 0:
+            nb_frames = int(round(duration_s * fps))
 
         return {
-            "width": int(video_stream.get("width", 0)),
-            "height": int(video_stream.get("height", 0)),
+            "width": _to_int(video_stream.get("width")),
+            "height": _to_int(video_stream.get("height")),
             "fps": round(fps, 3),
             "duration_s": round(duration_s, 2),
-            "nb_frames": int(video_stream.get("nb_frames", 0)),
+            "nb_frames": nb_frames,
             "has_audio": any(s.get("codec_type") == "audio" for s in streams),
         }
     except Exception:
@@ -87,3 +148,18 @@ def format_duration(seconds: float) -> str:
     m = (seconds % 3600) // 60
     s = seconds % 60
     return f"{h}:{m:02d}:{s:02d}"
+
+
+def video_frame_progress(frame_idx: int, nb_frames: int) -> dict:
+    """Progress message for a video job after *frame_idx* frames.
+
+    Frames map onto 5-95 % (model loading and muxing take the ends).  The
+    frame count is an estimate for some containers, so the percentage is
+    capped at 95 and the total is never shown smaller than the frames
+    already done.  With no estimate at all only the frame number is shown.
+    """
+    if nb_frames <= 0:
+        return {"percent": 5, "status": f"Frame {frame_idx}"}
+    pct = min(95.0, 5 + (frame_idx / nb_frames) * 90)
+    total = max(nb_frames, frame_idx)
+    return {"percent": pct, "status": f"Frame {frame_idx}/{total}"}

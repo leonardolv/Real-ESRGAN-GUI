@@ -262,7 +262,7 @@ class UpscaleController:
             if self._cancelled():
                 return
                 
-            from gui.utils.video_utils import get_video_info, find_ffmpeg
+            from gui.utils.video_utils import get_video_info, find_ffmpeg, video_frame_progress
             import ffmpeg
             
             ffmpeg_path = find_ffmpeg()
@@ -279,7 +279,7 @@ class UpscaleController:
             height = info["height"]
             fps = info["fps"]
             has_audio = info["has_audio"]
-            nb_frames = max(1, info["nb_frames"])
+            nb_frames = max(0, info["nb_frames"])
             
             save_path = self._resolve_output_path(job, is_video=True)
             os.makedirs(os.path.dirname(save_path), exist_ok=True)
@@ -340,8 +340,7 @@ class UpscaleController:
                 
                 frame_idx += 1
                 if frame_idx % max(1, nb_frames // 100) == 0:
-                    pct = 5 + (frame_idx / nb_frames) * 90
-                    self._post(MsgType.PROGRESS, {"percent": pct, "status": f"Frame {frame_idx}/{nb_frames}"})
+                    self._post(MsgType.PROGRESS, video_frame_progress(frame_idx, nb_frames))
 
             # Close pipes and kill processes if cancelled
             if self._cancelled():

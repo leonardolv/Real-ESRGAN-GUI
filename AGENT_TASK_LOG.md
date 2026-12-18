@@ -3,6 +3,7 @@
 Shared continuity file for automated maintenance runs. Multiple agents may work this file; always append, never overwrite another agent's entries. Agent should roll over to a new file weekly.
 
 ## Summary (update every run)
+- 2026-12-18: Fixed video metadata for MKV/WebM - no frame count (progress ran past 100 %, "Frame 57/1") and any "N/A" ffprobe value failed the whole video job. 12 new tests; 63 passed, 2 pre-existing env failures.
 - 2026-12-17: Hardened Config persistence - shared mutable defaults (recent files leaking, reset not clearing), crash on non-object JSON, wrong-typed values, and non-atomic save that truncated config.json on a failed write. 53 GUI/config tests run, 51 passed, 2 pre-existing env failures.
 - 2026-11-18: Added SettingsPanel alpha upsampler property & queries/setters, QueuePanel item status queries and reset/explorer triggers, RealESRGANApp programmatic open/save triggers & advanced settings helpers, and hardened Windows CRT stdio limits (8192 ucrtbase / 2048 msvcrt). All 46 tests passed.
 - 2026-11-17: Added PreviewCanvas video playback triggers, comparison slider nudge and toggle triggers, set_slider_position render fix, and RealESRGANApp preview helpers. All 45 tests passed.
@@ -44,6 +45,12 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 
 ## Completed
+
+### 2026-12-18 - Video metadata for MKV/WebM and "N/A" ffprobe values (gui/utils/video_utils.py)
+Status: **done** (Claude) - PR link: PRLINK
+- Root cause: `get_video_info` read the frame count only from the stream's `nb_frames`, which Matroska/WebM never write (reproduced with ffmpeg-generated clips: mp4 48 frames, mkv/webm 0). The controller then used a total of 1 frame, so video progress went 5 %, 95 %, 185 %... and the status read "Frame 57/1". Any "N/A" value (nb_frames, duration) raised inside the `try` and returned `{}`, so the job failed with "Cannot read video metadata" and the queue card lost its size/fps/duration.
+- Solution: tolerant number/rate/timestamp parsing; fps falls back to `r_frame_rate`; duration falls back to the stream duration and the Matroska `DURATION` tag; frame count falls back to the `NUMBER_OF_FRAMES` tag, then to duration x fps. New `video_frame_progress()` caps the percentage at 95 and never shows a total smaller than the frames done (or shows only "Frame N" when there is no estimate); `_run_video_job` uses it.
+- Validation: new tests/test_video_utils.py (12 tests incl. real mp4/mkv/webm clips via ffmpeg; 7 of the 9 parsing tests fail on the old code). `xvfb-run pytest tests/test_gui.py tests/test_config_store.py tests/test_video_utils.py` (Python 3.12, torch stubbed because the PyTorch index is unreachable here): 63 passed, 2 failed - the same 2 environmental failures as before the change (Windows-only `os.startfile`, fullscreen without a window manager).
 
 ### 2026-12-17T10:30Z - Config persistence robustness (gui/utils/config.py)
 Status: **done** (Claude) - see PR #1 (https://github.com/leonardolv/Real-ESRGAN-GUI/pull/1)
