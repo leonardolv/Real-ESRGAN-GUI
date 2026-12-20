@@ -3,6 +3,7 @@
 Shared continuity file for automated maintenance runs. Multiple agents may work this file; always append, never overwrite another agent's entries. Agent should roll over to a new file weekly.
 
 ## Summary (update every run)
+- 2026-12-20: Upscale controller now rebuilds its cached upsampler when tile size, padding, precision, GPU or denoise strength change (they were silently ignored after the first job). 8 new tests.
 - 2026-12-18: Fixed video metadata for MKV/WebM - no frame count (progress ran past 100 %, "Frame 57/1") and any "N/A" ffprobe value failed the whole video job. 12 new tests; 63 passed, 2 pre-existing env failures.
 - 2026-12-17: Hardened Config persistence - shared mutable defaults (recent files leaking, reset not clearing), crash on non-object JSON, wrong-typed values, and non-atomic save that truncated config.json on a failed write. 53 GUI/config tests run, 51 passed, 2 pre-existing env failures.
 - 2026-11-18: Added SettingsPanel alpha upsampler property & queries/setters, QueuePanel item status queries and reset/explorer triggers, RealESRGANApp programmatic open/save triggers & advanced settings helpers, and hardened Windows CRT stdio limits (8192 ucrtbase / 2048 msvcrt). All 46 tests passed.
@@ -45,6 +46,12 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 
 ## Completed
+
+### 2026-12-20 - Stale upsampler cache ignored changed settings (gui/controllers/upscale_controller.py)
+Status: **done** (Claude) - PR link: see below
+- Root cause: `_get_upsampler` reused the cached RealESRGANer whenever the model name matched, and `app.py` only invalidated the cache on a model change. Tile size, tile padding, pre-pad, FP32/half, GPU id and (for realesr-general-x4v3) denoise strength are baked in at construction, so after the first job in a session changing them had no effect (e.g. setting Tile 256 after an out-of-memory error still ran untiled and failed again).
+- Solution: cache key `_upsampler_key(job)` over all construction-time settings (denoise only for the DNI model); cache is reused only when the key matches.
+- Validation: new tests/test_upsampler_cache.py (8 tests, 6 fail on the old code). test_config_store + test_video_utils + new file: pass. tests/test_gui.py could not run here (no tkinter in this sandbox); torch is stubbed in the new test when absent.
 
 ### 2026-12-18 - Video metadata for MKV/WebM and "N/A" ffprobe values (gui/utils/video_utils.py)
 Status: **done** (Claude) - PR link: https://github.com/leonardolv/Real-ESRGAN-GUI/pull/2

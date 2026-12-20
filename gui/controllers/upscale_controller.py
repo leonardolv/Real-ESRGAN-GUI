@@ -103,6 +103,7 @@ class UpscaleController:
         self._current_job: Optional[UpscaleJob] = None
         self._current_upsampler = None
         self._current_model_name: Optional[str] = None
+        self._current_upsampler_key: Optional[tuple] = None
 
         # External callback: set by the GUI
         self.on_message: Optional[Callable[[WorkerMessage], None]] = None
@@ -413,12 +414,27 @@ class UpscaleController:
     #  Helpers                                                            #
     # ------------------------------------------------------------------ #
 
+    @staticmethod
+    def _upsampler_key(job: UpscaleJob) -> tuple:
+        """Everything a RealESRGANer is built from.
+
+        The upsampler bakes in tile size, padding, precision, device and (for
+        the DNI model) the denoise blend at construction, so a cached instance
+        is only valid for a job that agrees on all of them.
+        """
+        denoise = job.denoise_strength if job.model_name == "realesr-general-x4v3" else None
+        return (
+            job.model_name, job.tile, job.tile_pad, job.pre_pad,
+            bool(job.fp32), job.gpu_id, denoise,
+        )
+
     def _get_upsampler(self, job: UpscaleJob):
         """Build or reuse the RealESRGANer upsampler."""
         from realesrgan import RealESRGANer
 
-        # Reuse if same model
-        if self._current_upsampler and self._current_model_name == job.model_name:
+        # Reuse only if every construction-time setting is unchanged
+        key = self._upsampler_key(job)
+        if self._current_upsampler and self._current_upsampler_key == key:
             return self._current_upsampler
 
         model_info = self.model_manager.get(job.model_name)
@@ -453,6 +469,7 @@ class UpscaleController:
 
         self._current_upsampler = upsampler
         self._current_model_name = job.model_name
+        self._current_upsampler_key = key
         return upsampler
 
     def _build_face_enhancer(self, upsampler, job: UpscaleJob):
@@ -516,5 +533,6 @@ class UpscaleController:
         """Force model reload on next job (e.g. after settings change)."""
         self._current_upsampler = None
         self._current_model_name = None
+        self._current_upsampler_key = None
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
