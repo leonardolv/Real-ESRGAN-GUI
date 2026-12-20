@@ -44,14 +44,23 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 ## In Progress
 
+### 2026-12-20 - Preview thumbnails: transparency and 16-bit images (gui/utils/image_utils.py)
+Status: in progress (Claude) - see Completed.
+
 
 ## Completed
 
 ### 2026-12-20 - Stale upsampler cache ignored changed settings (gui/controllers/upscale_controller.py)
-Status: **done** (Claude) - PR link: see below
+Status: **done** (Claude) - PR link: https://github.com/leonardolv/Real-ESRGAN-GUI/pull/3
 - Root cause: `_get_upsampler` reused the cached RealESRGANer whenever the model name matched, and `app.py` only invalidated the cache on a model change. Tile size, tile padding, pre-pad, FP32/half, GPU id and (for realesr-general-x4v3) denoise strength are baked in at construction, so after the first job in a session changing them had no effect (e.g. setting Tile 256 after an out-of-memory error still ran untiled and failed again).
 - Solution: cache key `_upsampler_key(job)` over all construction-time settings (denoise only for the DNI model); cache is reused only when the key matches.
 - Validation: new tests/test_upsampler_cache.py (8 tests, 6 fail on the old code). test_config_store + test_video_utils + new file: pass. tests/test_gui.py could not run here (no tkinter in this sandbox); torch is stubbed in the new test when absent.
+
+### 2026-12-20 - Preview thumbnails for transparent palette/LA and 16-bit images (gui/utils/image_utils.py)
+Status: **done** (Claude) - PR: see GitHub (branch claude/epic-hawking-y4cj8t)
+- Root cause: `generate_thumbnail` only composited RGBA onto the dark background. LA and palette images with a `transparency` entry showed the colour hidden under transparent pixels (white / red squares), 16-bit greyscale PNG/TIFF went through `convert("RGB")`, which clips everything above 255 (most of the image white), and the file handle stayed open until GC (locks the file on Windows).
+- Solution: `_to_preview_rgb` composites any transparency onto the preview background and scales 16-bit/float greyscale to 8 bit; the file is opened in a `with` block and uses JPEG `draft` for fast large-photo thumbnails.
+- Validation: new tests/test_image_utils.py (5 tests, 3 fail on old code); with test_video_utils and test_config_store: 24 passed. GUI tests (tests/test_gui.py) could not run: this sandbox has no tkinter/torch/basicsr.
 
 ### 2026-12-18 - Video metadata for MKV/WebM and "N/A" ffprobe values (gui/utils/video_utils.py)
 Status: **done** (Claude) - PR link: https://github.com/leonardolv/Real-ESRGAN-GUI/pull/2
