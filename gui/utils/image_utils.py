@@ -50,6 +50,37 @@ def get_image_info(path: str | Path) -> dict:
     return info
 
 
+_PREVIEW_BG = (30, 30, 30)  # Matches the dark preview canvas
+
+
+def _to_preview_rgb(img: Image.Image) -> Image.Image:
+    """Convert any PIL image to RGB for display.
+
+    * Transparency (RGBA, LA, palette/greyscale ``transparency`` entries) is
+      composited onto the dark preview background instead of showing the
+      colour that is hidden under fully transparent pixels.
+    * 16-bit / float greyscale is scaled to 8 bit; a plain ``convert("RGB")``
+      clips every value above 255, so most of such an image turned white.
+    """
+    if img.mode in ("I;16", "I;16L", "I;16B", "I", "F"):
+        import numpy as np
+
+        arr = np.asarray(img, dtype=np.float64)
+        peak = arr.max(initial=0)
+        if img.mode == "F":
+            top = 1.0 if peak <= 1.0 else 255.0
+        else:
+            top = 65535.0 if peak > 255 else 255.0
+        arr = np.clip(arr / top * 255.0, 0, 255).astype("uint8")
+        return Image.fromarray(arr, "L").convert("RGB")
+    if img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info:
+        rgba = img.convert("RGBA")
+        bg = Image.new("RGB", rgba.size, _PREVIEW_BG)
+        bg.paste(rgba, mask=rgba.getchannel("A"))
+        return bg
+    return img.convert("RGB")
+
+
 def generate_thumbnail(
     path: str | Path,
     max_size: int = THUMBNAIL_MAX_PX,
@@ -57,17 +88,15 @@ def generate_thumbnail(
     """Open an image and return a PIL.Image thumbnail (RGB).
 
     The longest edge is capped at *max_size* px while preserving aspect
-    ratio.  Returns ``None`` if the file can't be read.
+    ratio.  Returns ``None`` if the file can't be read.  The file handle is
+    released before returning (it used to stay open until garbage
+    collection, which locks the file on Windows).
     """
     try:
-        img = Image.open(path)
-        img.thumbnail((max_size, max_size), Image.LANCZOS)
-        if img.mode == "RGBA":
-            # Composite onto white background for preview
-            bg = Image.new("RGB", img.size, (30, 30, 30))
-            bg.paste(img, mask=img.split()[3])
-            return bg
-        return img.convert("RGB")
+        with Image.open(path) as img:
+            img.draft("RGB", (max_size, max_size))  # fast JPEG downscale
+            img.thumbnail((max_size, max_size), Image.LANCZOS)
+            return _to_preview_rgb(img)
     except Exception:
         return None
 

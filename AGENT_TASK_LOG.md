@@ -43,8 +43,17 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 ## In Progress
 
+### 2026-12-20 - Preview thumbnails: transparency and 16-bit images (gui/utils/image_utils.py)
+Status: in progress (Claude) - see Completed.
+
 
 ## Completed
+
+### 2026-12-20 - Preview thumbnails for transparent palette/LA and 16-bit images (gui/utils/image_utils.py)
+Status: **done** (Claude) - PR: see GitHub (branch claude/epic-hawking-y4cj8t)
+- Root cause: `generate_thumbnail` only composited RGBA onto the dark background. LA and palette images with a `transparency` entry showed the colour hidden under transparent pixels (white / red squares), 16-bit greyscale PNG/TIFF went through `convert("RGB")`, which clips everything above 255 (most of the image white), and the file handle stayed open until GC (locks the file on Windows).
+- Solution: `_to_preview_rgb` composites any transparency onto the preview background and scales 16-bit/float greyscale to 8 bit; the file is opened in a `with` block and uses JPEG `draft` for fast large-photo thumbnails.
+- Validation: new tests/test_image_utils.py (5 tests, 3 fail on old code); with test_video_utils and test_config_store: 24 passed. GUI tests (tests/test_gui.py) could not run: this sandbox has no tkinter/torch/basicsr.
 
 ### 2026-12-18 - Video metadata for MKV/WebM and "N/A" ffprobe values (gui/utils/video_utils.py)
 Status: **done** (Claude) - PR link: https://github.com/leonardolv/Real-ESRGAN-GUI/pull/2
