@@ -1,0 +1,71 @@
+name: Verify PR 7 video output on Windows
+on:
+  push:
+    branches:
+      - verify/pr7-video-windows-20261216
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or -not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            "$env:ChocolateyInstall\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+      - run: |
+          ffmpeg -version
+          ffprobe -version
+      - run: python -m pip install pytest numpy opencv-python-headless ffmpeg-python
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Run existing and Windows lock regression tests
+        shell: pwsh
+        run: |
+          @'
+
+          def test_windows_locked_existing_target(sample, monkeypatch):
+              import ctypes
+              from ctypes import wintypes
+
+              target = sample.with_name("source_out.mp4")
+              target.write_bytes(b"previous output")
+              original = sample.read_bytes()
+              ctrl = UpscaleController(None)
+
+              class Upsampler:
+                  def enhance(self, image, outscale):
+                      return image, None
+
+              monkeypatch.setattr(ctrl, "_get_upsampler", lambda job: Upsampler())
+              kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+              kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                           wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+                                           wintypes.HANDLE]
+              kernel.CreateFileW.restype = wintypes.HANDLE
+              kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+              handle = kernel.CreateFileW(str(target), 0x80000000, 1, None, 3, 0x80, None)
+              if handle == wintypes.HANDLE(-1).value:
+                  raise ctypes.WinError(ctypes.get_last_error())
+              try:
+                  ctrl._run_video_job(UpscaleJob(str(sample), str(sample.parent), outscale=1))
+              finally:
+                  kernel.CloseHandle(handle)
+
+              msgs = ctrl.poll()
+              assert any(m.type is MsgType.ERROR and "Could not export video" in m.data for m in msgs)
+              assert not any(m.type is MsgType.COMPLETE for m in msgs)
+              assert target.read_bytes() == b"previous output"
+              assert sample.read_bytes() == original
+              assert set(sample.parent.iterdir()) == {sample, target}
+          '@ | Add-Content -Encoding utf8 tests/test_gui_video_output.py
+          python -m pytest -q tests/test_gui_video_output.py
