@@ -391,11 +391,11 @@ class UpscaleController:
                 self._post(MsgType.ERROR, "GPU out of memory! Try setting Tile Size to 256 or 512 in Settings.")
             else:
                 self._post(MsgType.ERROR, f"Runtime error: {err}")
-        except Exception as e:
-            self._post(MsgType.ERROR, f"Error: {e}\n{traceback.format_exc()}")
         except (OSError, TimeoutExpired) as e:
             if not self._cancelled():
                 self._post(MsgType.ERROR, f"Could not export video: {e}")
+        except Exception as e:
+            self._post(MsgType.ERROR, f"Error: {e}\n{traceback.format_exc()}")
         finally:
             for process in (stream_reader, stream_writer):
                 if process is None:
