@@ -3,6 +3,7 @@
 Shared continuity file for automated maintenance runs. Multiple agents may work this file; always append, never overwrite another agent's entries. Agent should roll over to a new file weekly.
 
 ## Summary (update every run)
+- 2026-12-21: ModelManager now treats the DNI model (realesr-general-x4v3) as downloaded only when its wdn companion weight is present, and downloads just the missing files. 3 new tests.
 - 2026-12-20: Upscale controller now rebuilds its cached upsampler when tile size, padding, precision, GPU or denoise strength change (they were silently ignored after the first job). 8 new tests.
 - 2026-12-18: Fixed video metadata for MKV/WebM - no frame count (progress ran past 100 %, "Frame 57/1") and any "N/A" ffprobe value failed the whole video job. 12 new tests; 63 passed, 2 pre-existing env failures.
 - 2026-12-17: Hardened Config persistence - shared mutable defaults (recent files leaking, reset not clearing), crash on non-object JSON, wrong-typed values, and non-atomic save that truncated config.json on a failed write. 53 GUI/config tests run, 51 passed, 2 pre-existing env failures.
@@ -49,6 +50,12 @@ Status: in progress (Claude) - see Completed.
 
 
 ## Completed
+
+### 2026-12-21 - General v3 model reported downloaded without its denoise companion (gui/controllers/model_manager.py)
+Status: **done** (Claude) - PR: see GitHub (branch claude/epic-hawking-ct00vn)
+- Root cause: `refresh()` marked a model downloaded if `<name>.pth` existed; realesr-general-x4v3 also needs realesr-general-wdn-x4v3.pth for any denoise strength != 1 (default 0.5), so with only the main file the job skipped the download and failed on the missing wdn path.
+- Solution: `missing_files()` checks every URL's target; `refresh()` requires all present; `download_model` fetches only missing files.
+- Validation: tests/test_model_manager.py (3 new) plus config/image/video/upsampler-cache tests: 27 passed, 1 skipped. tests/test_gui.py not runnable here (no tkinter), torch absent.
 
 ### 2026-12-20 - Stale upsampler cache ignored changed settings (gui/controllers/upscale_controller.py)
 Status: **done** (Claude) - PR link: https://github.com/leonardolv/Real-ESRGAN-GUI/pull/3
