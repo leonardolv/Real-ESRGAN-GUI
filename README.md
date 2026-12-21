@@ -131,6 +131,8 @@ Features:
 - Background threaded processing (no freezing UI)
 - Hardware-accelerated video processing via FFmpeg
 
+**Changing the queue during a run:** you can reorder or remove files while others are being upscaled (right-click a file for **Move Up**, **Move Down** and **Remove from Queue**). Each result stays with its own file. For example, start **Process All** with three photos and move the first one down: its **Done** mark, before/after preview and **Save As** move with it. Removing a file only takes it off the list; if it was already part of the run it is still upscaled and written to the output folder. To stop the run instead, press **Cancel** or `Esc`.
+
 ### ⚡ Quick Inference
 
 There are usually three ways to inference Real-ESRGAN.
