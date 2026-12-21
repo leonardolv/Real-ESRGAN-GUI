@@ -124,7 +124,9 @@ class ModelManager:
         """Scan weights dir and update download status of each model."""
         for model in self._models.values():
             pth_path = self.weights_dir / f"{model.name}.pth"
-            if pth_path.is_file():
+            # Every file of the model must be present (the DNI model also
+            # needs its "wdn" companion, used for any denoise strength != 1).
+            if pth_path.is_file() and not self.missing_files(model.name):
                 model.downloaded = True
                 model.file_path = str(pth_path)
             else:
@@ -134,6 +136,16 @@ class ModelManager:
     # ------------------------------------------------------------------ #
     #  Queries                                                            #
     # ------------------------------------------------------------------ #
+
+    def missing_files(self, name: str) -> List[str]:
+        """Return download URLs whose target file is not in the weights dir."""
+        model = self._models.get(name)
+        if model is None:
+            return []
+        return [
+            url for url in model.urls
+            if not (self.weights_dir / url.rsplit("/", 1)[-1]).is_file()
+        ]
 
     def list_all(self) -> List[ModelInfo]:
         """Return all registered models."""
@@ -182,13 +194,17 @@ class ModelManager:
             progress_callback(f"Downloading {model.display_name}…", 0.0)
 
         model_path = None
+        missing = self.missing_files(name)
         for i, url in enumerate(model.urls):
-            model_path = load_file_from_url(
-                url=url,
-                model_dir=str(self.weights_dir),
-                progress=True,
-                file_name=None,
-            )
+            if url not in missing:
+                model_path = str(self.weights_dir / url.rsplit("/", 1)[-1])
+            else:
+                model_path = load_file_from_url(
+                    url=url,
+                    model_dir=str(self.weights_dir),
+                    progress=True,
+                    file_name=None,
+                )
             if progress_callback:
                 frac = (i + 1) / len(model.urls)
                 progress_callback(f"Downloading {model.display_name}…", frac)

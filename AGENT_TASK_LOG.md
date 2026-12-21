@@ -6,6 +6,10 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 - 2026-12-08: Tracked and cancelled SettingsPanel._download_poll_id on destroy and model switches, guarded stale download callbacks, and widened torchvision compatibility shim error handling. 49 passed in tests/test_gui.py.
 - 2026-12-05: Fixed worker error and batch completion state handling in RealESRGANApp, propagated QueueItem.error diagnostics in QueuePanel, guarded OOM warning dialog in headless runs, and synced PreviewCanvas/Save As state on queue selection. All 51 non-CUDA tests passed (3 skipped).
 - 2026-12-05: Fixed SettingsPanel._on_download_model NameError on exception closure, moved worker-to-UI notification to thread-safe Queue polling, re-enabled Download button on failure, and added error-recovery unit test. All 50 non-CUDA tests passed (3 skipped).
+- 2026-12-21: ModelManager now treats the DNI model (realesr-general-x4v3) as downloaded only when its wdn companion weight is present, and downloads just the missing files. 3 new tests.
+- 2026-12-20: Upscale controller now rebuilds its cached upsampler when tile size, padding, precision, GPU or denoise strength change (they were silently ignored after the first job). 8 new tests.
+- 2026-12-18: Fixed video metadata for MKV/WebM - no frame count (progress ran past 100 %, "Frame 57/1") and any "N/A" ffprobe value failed the whole video job. 12 new tests; 63 passed, 2 pre-existing env failures.
+- 2026-12-17: Hardened Config persistence - shared mutable defaults (recent files leaking, reset not clearing), crash on non-object JSON, wrong-typed values, and non-atomic save that truncated config.json on a failed write. 53 GUI/config tests run, 51 passed, 2 pre-existing env failures.
 - 2026-11-18: Added SettingsPanel alpha upsampler property & queries/setters, QueuePanel item status queries and reset/explorer triggers, RealESRGANApp programmatic open/save triggers & advanced settings helpers, and hardened Windows CRT stdio limits (8192 ucrtbase / 2048 msvcrt). All 46 tests passed.
 - 2026-11-17: Added PreviewCanvas video playback triggers, comparison slider nudge and toggle triggers, set_slider_position render fix, and RealESRGANApp preview helpers. All 45 tests passed.
 - 2026-11-17: Added SettingsPanel advanced setters and triggers, Toolbar About dialog triggers, headless browser/folder dialog guards, and conftest config isolation. All 44 tests passed.
@@ -44,6 +48,9 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 ## In Progress
 
+### 2026-12-20 - Preview thumbnails: transparency and 16-bit images (gui/utils/image_utils.py)
+Status: in progress (Claude) - see Completed.
+
 
 ## Completed
 
@@ -66,6 +73,36 @@ Status: **done** (Antigravity)
 - gui/widgets/settings_panel.py: Added wraplength=240 to _model_status; refactored _on_download_model() to communicate background thread outcomes via queue.Queue + main-thread after() polling, displaying errors in #ef4444 and re-enabling _download_btn on failure.
 - tests/test_gui.py: Added test_settings_panel_download_model_error_recovery asserting zero Tk callback exceptions, error message rendering, retry button state restoration, and subsequent retry success.
 - Validation: ruff check gui/ tests/ --select F821,F822,F823,E9,F63,F7,B023 passed; pytest tests/ -v passed (50 passed, 3 skipped).
+
+### 2026-12-21 - General v3 model reported downloaded without its denoise companion (gui/controllers/model_manager.py)
+Status: **done** (Claude) - PR: see GitHub (branch claude/epic-hawking-ct00vn)
+- Root cause: `refresh()` marked a model downloaded if `<name>.pth` existed; realesr-general-x4v3 also needs realesr-general-wdn-x4v3.pth for any denoise strength != 1 (default 0.5), so with only the main file the job skipped the download and failed on the missing wdn path.
+- Solution: `missing_files()` checks every URL's target; `refresh()` requires all present; `download_model` fetches only missing files.
+- Validation: tests/test_model_manager.py (3 new) plus config/image/video/upsampler-cache tests: 27 passed, 1 skipped. tests/test_gui.py not runnable here (no tkinter), torch absent.
+
+### 2026-12-20 - Stale upsampler cache ignored changed settings (gui/controllers/upscale_controller.py)
+Status: **done** (Claude) - PR link: https://github.com/leonardolv/Real-ESRGAN-GUI/pull/3
+- Root cause: `_get_upsampler` reused the cached RealESRGANer whenever the model name matched, and `app.py` only invalidated the cache on a model change. Tile size, tile padding, pre-pad, FP32/half, GPU id and (for realesr-general-x4v3) denoise strength are baked in at construction, so after the first job in a session changing them had no effect (e.g. setting Tile 256 after an out-of-memory error still ran untiled and failed again).
+- Solution: cache key `_upsampler_key(job)` over all construction-time settings (denoise only for the DNI model); cache is reused only when the key matches.
+- Validation: new tests/test_upsampler_cache.py (8 tests, 6 fail on the old code). test_config_store + test_video_utils + new file: pass. tests/test_gui.py could not run here (no tkinter in this sandbox); torch is stubbed in the new test when absent.
+
+### 2026-12-20 - Preview thumbnails for transparent palette/LA and 16-bit images (gui/utils/image_utils.py)
+Status: **done** (Claude) - PR: see GitHub (branch claude/epic-hawking-y4cj8t)
+- Root cause: `generate_thumbnail` only composited RGBA onto the dark background. LA and palette images with a `transparency` entry showed the colour hidden under transparent pixels (white / red squares), 16-bit greyscale PNG/TIFF went through `convert("RGB")`, which clips everything above 255 (most of the image white), and the file handle stayed open until GC (locks the file on Windows).
+- Solution: `_to_preview_rgb` composites any transparency onto the preview background and scales 16-bit/float greyscale to 8 bit; the file is opened in a `with` block and uses JPEG `draft` for fast large-photo thumbnails.
+- Validation: new tests/test_image_utils.py (5 tests, 3 fail on old code); with test_video_utils and test_config_store: 24 passed. GUI tests (tests/test_gui.py) could not run: this sandbox has no tkinter/torch/basicsr.
+
+### 2026-12-18 - Video metadata for MKV/WebM and "N/A" ffprobe values (gui/utils/video_utils.py)
+Status: **done** (Claude) - PR link: https://github.com/leonardolv/Real-ESRGAN-GUI/pull/2
+- Root cause: `get_video_info` read the frame count only from the stream's `nb_frames`, which Matroska/WebM never write (reproduced with ffmpeg-generated clips: mp4 48 frames, mkv/webm 0). The controller then used a total of 1 frame, so video progress went 5 %, 95 %, 185 %... and the status read "Frame 57/1". Any "N/A" value (nb_frames, duration) raised inside the `try` and returned `{}`, so the job failed with "Cannot read video metadata" and the queue card lost its size/fps/duration.
+- Solution: tolerant number/rate/timestamp parsing; fps falls back to `r_frame_rate`; duration falls back to the stream duration and the Matroska `DURATION` tag; frame count falls back to the `NUMBER_OF_FRAMES` tag, then to duration x fps. New `video_frame_progress()` caps the percentage at 95 and never shows a total smaller than the frames done (or shows only "Frame N" when there is no estimate); `_run_video_job` uses it.
+- Validation: new tests/test_video_utils.py (12 tests incl. real mp4/mkv/webm clips via ffmpeg; 7 of the 9 parsing tests fail on the old code). `xvfb-run pytest tests/test_gui.py tests/test_config_store.py tests/test_video_utils.py` (Python 3.12, torch stubbed because the PyTorch index is unreachable here): 63 passed, 2 failed - the same 2 environmental failures as before the change (Windows-only `os.startfile`, fullscreen without a window manager).
+
+### 2026-12-17T10:30Z - Config persistence robustness (gui/utils/config.py)
+Status: **done** (Claude) - see PR #1 (https://github.com/leonardolv/Real-ESRGAN-GUI/pull/1)
+- Root cause: `dict(_DEFAULTS)` was a shallow copy, so the `recent_files` list was the module-level default list. `add_recent_file` mutated it in place: recent files leaked into every later Config instance and `reset()` did not clear them. `_load` merged `{**_DEFAULTS, **stored}` without checking that the JSON was an object (a list crashed the app at startup) or that values had sane types (e.g. `"last_scale": "four"` crashed `SettingsPanel.load_settings`). `_save` opened config.json with "w" and then wrote; a failed `json.dump` left a truncated file and every setting was lost on next launch.
+- Solution: deep-copied defaults, per-key type validation on load (int accepted for float, bool never accepted as a number, None-default keys accept anything), atomic save via temp file + `os.replace` with temp cleanup, `data` returns a deep copy, an RLock backs the "thread-safe" docstring.
+- Validation: new tests/test_config_store.py (7 tests; 6 fail on the old code, all pass now). `xvfb-run pytest tests/test_gui.py tests/test_config_store.py`: 51 passed, 2 failed - both pre-existing and environmental on Linux (patching Windows-only `os.startfile`; fullscreen toggle under a bare Xvfb without a window manager), identical before and after. test_utils/test_model/test_dataset/test_discriminator_arch could not be collected (basicsr not installable here).
 
 ### 2026-11-18 UTC - SettingsPanel Alpha Upsampler, QueuePanel Status Queries/Triggers, and RealESRGANApp File/Save Triggers & Helpers
 Status: **done** (Antigravity)
