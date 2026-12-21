@@ -7,6 +7,7 @@ progress/results back to the UI via a ``queue.Queue`` polled by Tkinter's
 """
 
 import os
+import tempfile
 import queue
 import threading
 import time
@@ -230,8 +231,11 @@ class UpscaleController:
             save_path = self._resolve_output_path(job, img_mode)
 
             # Save
-            os.makedirs(os.path.dirname(save_path), exist_ok=True)
-            cv2.imwrite(save_path, output)
+            try:
+                self._save_image_output(job.input_path, save_path, output)
+            except (OSError, cv2.error) as e:
+                self._post(MsgType.ERROR, f"Could not save output to {save_path}: {e}")
+                return
 
             self._post(MsgType.PROGRESS, {"percent": 100, "status": "Done"})
             self._post(MsgType.COMPLETE, {
@@ -255,6 +259,26 @@ class UpscaleController:
             # Free VRAM
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
+
+    @staticmethod
+    def _save_image_output(input_path: str, save_path: str, output: np.ndarray) -> None:
+        source, destination = Path(input_path), Path(save_path)
+        if source.resolve() == destination.resolve() or (
+            destination.exists() and source.samefile(destination)
+        ):
+            raise OSError("Choose a different output folder or filename to keep the original image.")
+
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            dir=destination.parent, suffix=destination.suffix, delete=False
+        ) as staged:
+            temp_path = Path(staged.name)
+        try:
+            if not cv2.imwrite(str(temp_path), output) or temp_path.stat().st_size == 0:
+                raise OSError("The image encoder did not write an output file.")
+            os.replace(temp_path, destination)
+        finally:
+            temp_path.unlink(missing_ok=True)
 
     def _run_video_job(self, job: UpscaleJob) -> None:
         try:
