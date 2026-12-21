@@ -1,0 +1,25 @@
+name: Verify PR 7 video output
+on:
+  push:
+    branches:
+      - verify/pr7-video-output-20261216
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          command -v ffmpeg && command -v ffprobe || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          ffmpeg -version
+          ffprobe -version
+      - run: python -m pip install pytest numpy opencv-python-headless ffmpeg-python
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pytest -q tests/test_gui_video_output.py
