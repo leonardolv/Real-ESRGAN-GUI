@@ -11,6 +11,14 @@
 
 ## Completed
 
+### Task: GUI-20261221-queue-results - Upscale results went to the wrong file when the queue changed during a run
+- **Completed**: 2026-12-21 19:51 UTC, agent Claude, branch `claude/epic-hawking-5tptc0`, base `c6f7b88`. PR open, not merged.
+- **Problem / Root Cause**: a job kept only the queue row it started from. After Move Up / Move Down, Remove or Clear All during a run, `RealESRGANApp._on_worker_message()` wrote the result to whichever file now sat at that row: photo B was marked Done with photo A's output, the before/after preview compared two different pictures, **Save As** saved the wrong one, and **Process All** then skipped B as finished. Save As was also enabled for a selected file that had no output.
+- **Solution**: `gui/app.py` keeps the queue items of the run and finds the file's current row for progress, completion, error and batch messages (`QueuePanel.index_of`, by identity). A file no longer listed updates no row. Save As follows the selected file's own output.
+- **Verification**: `tests/test_queue_edits_during_run.py`, 5 tests with the real controller, worker thread and image files and a stand-in upsampler; all 5 fail on the old code. GUI-side suite: 87 passed, 2 failed; the same 2 `test_gui.py` tests fail on the base (one patches the Windows-only `os.startfile`, the other needs a window manager for full screen). `torch` was a small stub (its CPU index was unreachable), so no real model was run; `test_dataset`, `test_discriminator_arch`, `test_model` and `test_utils` need torch and basicsr and were not run.
+- **Docs**: README, Graphical User Interface section.
+- **Status**: Completed
+
 ### Task: Track and cancel SettingsPanel model-download poll timer on destroy/model switch and guard torchvision import errors
 - **Completed**: 2026-12-08
 - **Problem / Root Cause**:
