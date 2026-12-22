@@ -10,6 +10,54 @@ import time
 import pytest
 
 
+def _process_parents():
+    """Windows venv redirector can spawn the actual interpreter as a child."""
+    class Entry(ctypes.Structure):
+        _fields_ = [
+            ("dwSize", wintypes.DWORD),
+            ("cntUsage", wintypes.DWORD),
+            ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", wintypes.WPARAM),
+            ("th32ModuleID", wintypes.DWORD),
+            ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD),
+            ("pcPriClassBase", wintypes.LONG),
+            ("dwFlags", wintypes.DWORD),
+            ("szExeFile", wintypes.WCHAR * 260),
+        ]
+
+    kernel32 = ctypes.windll.kernel32
+    kernel32.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel32.Process32FirstW.argtypes = (wintypes.HANDLE, ctypes.POINTER(Entry))
+    kernel32.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.POINTER(Entry))
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    snapshot = kernel32.CreateToolhelp32Snapshot(2, 0)
+    if snapshot == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError()
+    try:
+        entry = Entry()
+        entry.dwSize = ctypes.sizeof(entry)
+        parents = {}
+        ok = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+        while ok:
+            parents[entry.th32ProcessID] = entry.th32ParentProcessID
+            ok = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+        return parents
+    finally:
+        kernel32.CloseHandle(snapshot)
+
+
+def _belongs_to_launcher(pid, launcher_pid, parents):
+    seen = set()
+    while pid and pid not in seen:
+        if pid == launcher_pid:
+            return True
+        seen.add(pid)
+        pid = parents.get(pid)
+    return False
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Native Win32 window probe")
 def test_clean_windows_launch(tmp_path):
     root = Path(__file__).resolve().parents[1]
@@ -34,6 +82,7 @@ def test_clean_windows_launch(tmp_path):
         user32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
         user32.IsWindowVisible.argtypes = (wintypes.HWND,)
         hwnd = None
+        observed = set()
         try:
             deadline = time.monotonic() + 120
             while time.monotonic() < deadline and proc.poll() is None:
@@ -41,13 +90,16 @@ def test_clean_windows_launch(tmp_path):
                 if candidate:
                     pid = wintypes.DWORD()
                     user32.GetWindowThreadProcessId(candidate, ctypes.byref(pid))
-                    if pid.value == proc.pid and user32.IsWindowVisible(candidate):
+                    parents = _process_parents() if pid.value != proc.pid else {}
+                    visible = bool(user32.IsWindowVisible(candidate))
+                    observed.add((pid.value, parents.get(pid.value), visible))
+                    if _belongs_to_launcher(pid.value, proc.pid, parents) and visible:
                         hwnd = candidate
                         break
                 time.sleep(0.2)
             log.flush()
             log.seek(0)
-            assert hwnd, f"GUI did not open: {log.read()}"
+            assert hwnd, f"GUI did not open; launcher PID {proc.pid}, observed {observed}: {log.read()}"
             assert user32.PostMessageW(hwnd, 0x0010, 0, 0), "Could not close the app"
             assert proc.wait(timeout=30) == 0
             log.seek(0)
@@ -55,7 +107,10 @@ def test_clean_windows_launch(tmp_path):
             assert (home / ".realesrgan-gui" / "config.json").is_file()
         finally:
             if proc.poll() is None:
-                proc.kill()
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                               capture_output=True, timeout=10, check=False)
+                if proc.poll() is None:
+                    proc.kill()
                 proc.wait(timeout=10)
 
 
