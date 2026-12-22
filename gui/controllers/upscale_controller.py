@@ -7,6 +7,7 @@ progress/results back to the UI via a ``queue.Queue`` polled by Tkinter's
 """
 
 import os
+import tempfile
 import queue
 import threading
 import time
@@ -104,6 +105,8 @@ class UpscaleController:
         self._current_upsampler = None
         self._current_model_name: Optional[str] = None
         self._current_upsampler_key: Optional[tuple] = None
+        # Output file -> the input it was made from, for this session
+        self._output_owners: Dict[str, str] = {}
 
         # External callback: set by the GUI
         self.on_message: Optional[Callable[[WorkerMessage], None]] = None
@@ -230,8 +233,11 @@ class UpscaleController:
             save_path = self._resolve_output_path(job, img_mode)
 
             # Save
-            os.makedirs(os.path.dirname(save_path), exist_ok=True)
-            cv2.imwrite(save_path, output)
+            try:
+                self._save_image_output(job.input_path, save_path, output)
+            except (OSError, cv2.error) as e:
+                self._post(MsgType.ERROR, f"Could not save output to {save_path}: {e}")
+                return
 
             self._post(MsgType.PROGRESS, {"percent": 100, "status": "Done"})
             self._post(MsgType.COMPLETE, {
@@ -255,6 +261,26 @@ class UpscaleController:
             # Free VRAM
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
+
+    @staticmethod
+    def _save_image_output(input_path: str, save_path: str, output: np.ndarray) -> None:
+        source, destination = Path(input_path), Path(save_path)
+        if source.resolve() == destination.resolve() or (
+            destination.exists() and source.samefile(destination)
+        ):
+            raise OSError("Choose a different output folder or filename to keep the original image.")
+
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            dir=destination.parent, suffix=destination.suffix, delete=False
+        ) as staged:
+            temp_path = Path(staged.name)
+        try:
+            if not cv2.imwrite(str(temp_path), output) or temp_path.stat().st_size == 0:
+                raise OSError("The image encoder did not write an output file.")
+            os.replace(temp_path, destination)
+        finally:
+            temp_path.unlink(missing_ok=True)
 
     def _run_video_job(self, job: UpscaleJob) -> None:
         from subprocess import TimeoutExpired
@@ -536,12 +562,20 @@ class UpscaleController:
             if img_mode == "RGBA":
                 ext = "png"
 
-        if job.suffix:
-            filename = f"{basename}_{job.suffix}.{ext}"
-        else:
-            filename = f"{basename}.{ext}"
+        stem = f"{basename}_{job.suffix}" if job.suffix else basename
 
-        return os.path.abspath(os.path.join(job.output_path, filename))
+        # Photos from different folders (or a .jpg and a .png) often share a name.
+        # Give the second one a number instead of replacing the first result.
+        # Upscaling the same file again still replaces its own earlier result.
+        source = os.path.abspath(job.input_path)
+        number = 1
+        while True:
+            filename = f"{stem}.{ext}" if number == 1 else f"{stem}_{number}.{ext}"
+            path = os.path.abspath(os.path.join(job.output_path, filename))
+            # casefold: IMG.png and img.png are one file on Windows and macOS
+            if self._output_owners.setdefault(path.casefold(), source) == source:
+                return path
+            number += 1
 
     def _post(self, msg_type: MsgType, data: Any = None) -> None:
         """Post a message to the UI queue."""

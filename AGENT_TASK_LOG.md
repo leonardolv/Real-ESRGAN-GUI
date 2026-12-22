@@ -3,6 +3,9 @@
 Shared continuity file for automated maintenance runs. Multiple agents may work this file; always append, never overwrite another agent's entries. Agent should roll over to a new file weekly.
 
 ## Summary (update every run)
+
+- 2026-12-22: GUI-20261222-same-name - files with the same name no longer replace each other's result. See GUI_UX_TASK_LOG.md.
+- 2026-12-21: GUI-20261221-queue-results - upscale results stay with their own file when the queue is edited during a run. See GUI_UX_TASK_LOG.md.
 - 2026-12-08: Tracked and cancelled SettingsPanel._download_poll_id on destroy and model switches, guarded stale download callbacks, and widened torchvision compatibility shim error handling. 49 passed in tests/test_gui.py.
 - 2026-12-05: Fixed worker error and batch completion state handling in RealESRGANApp, propagated QueueItem.error diagnostics in QueuePanel, guarded OOM warning dialog in headless runs, and synced PreviewCanvas/Save As state on queue selection. All 51 non-CUDA tests passed (3 skipped).
 - 2026-12-05: Fixed SettingsPanel._on_download_model NameError on exception closure, moved worker-to-UI notification to thread-safe Queue polling, re-enabled Download button on failure, and added error-recovery unit test. All 50 non-CUDA tests passed (3 skipped).

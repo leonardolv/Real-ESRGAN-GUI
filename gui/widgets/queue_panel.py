@@ -314,6 +314,10 @@ class QueuePanel(ctk.CTkFrame):
         """Return all queue items."""
         return list(self._items)
 
+    def index_of(self, item: QueueItem) -> int:
+        """Return the current row of this exact item, or -1 if it is gone."""
+        return next((i for i, other in enumerate(self._items) if other is item), -1)
+
     def get_selected(self) -> Optional[QueueItem]:
         """Return the currently selected item."""
         if 0 <= self._selected_idx < len(self._items):

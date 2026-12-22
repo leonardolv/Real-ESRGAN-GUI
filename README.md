@@ -117,6 +117,8 @@ Other recommended projects:<br>
 
 ### 🖼️ Graphical User Interface (GUI)
 
+Video exports replace an existing output only after FFmpeg finishes successfully. Cancelling or failing an export preserves the previous file. Use a different output folder or suffix if the export name would match the original video.
+
 We now provide a native, modern desktop GUI for Real-ESRGAN! You can easily upscale images and videos using a drag-and-drop interface with live before/after previews.
 
 To launch the GUI:
@@ -130,6 +132,10 @@ Features:
 - Auto-download for all 6 official models
 - Background threaded processing (no freezing UI)
 - Hardware-accelerated video processing via FFmpeg
+
+**Changing the queue during a run:** you can reorder or remove files while others are being upscaled (right-click a file for **Move Up**, **Move Down** and **Remove from Queue**). Each result stays with its own file. For example, start **Process All** with three photos and move the first one down: its **Done** mark, before/after preview and **Save As** move with it. Removing a file only takes it off the list; if it was already part of the run it is still upscaled and written to the output folder. To stop the run instead, press **Cancel** or `Esc`.
+
+**Files with the same name:** results never replace each other. For example, add `day1/IMG_01.png` and `day2/IMG_01.png` and press **Process All**: the output folder gets `IMG_01_out.png` and `IMG_01_out_2.png` (with the default suffix), and selecting either row shows its own before/after. Upscaling the same file again replaces its own earlier result. The app only remembers this while it is open, so to keep results from an earlier session choose another **Output Folder** or suffix first.
 
 ### ⚡ Quick Inference
 
