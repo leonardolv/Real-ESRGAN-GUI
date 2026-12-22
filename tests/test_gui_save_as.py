@@ -53,6 +53,7 @@ def test_save_copy_through_toolbar(ready, tmp_path, monkeypatch):
     monkeypatch.delenv("QT_QPA_PLATFORM", raising=False)
     app.toolbar._save_btn.invoke()
     assert dialog_args["defaultextension"] == ".png"
+    assert dialog_args["confirmoverwrite"] is True
     assert target.read_bytes() == result.read_bytes()
     with Image.open(target) as im:
         assert im.size == (16, 16)
@@ -102,3 +103,27 @@ def test_missing_result_recovery(ready, tmp_path):
     assert not app.trigger_save_output(str(target))
     assert "missing" in app.status_message()
     assert not target.exists()
+
+
+def test_cleanup_failure_does_not_mask_failed_save(ready, tmp_path, monkeypatch):
+    app, first, second, result = ready
+    target = tmp_path / "previous.png"
+    target.write_bytes(b"existing")
+    real_unlink = Path.unlink
+    def fail_copy(source, staged):
+        Path(staged).write_bytes(b"partial")
+        raise OSError("copy failed")
+    def lock_temp(path, *args, **kwargs):
+        if path.name.startswith(".realesrgan-save-"):
+            raise OSError("temporary file locked")
+        return real_unlink(path, *args, **kwargs)
+    with monkeypatch.context() as m:
+        m.setattr(shutil, "copyfile", fail_copy)
+        m.setattr(Path, "unlink", lock_temp)
+        assert not app.trigger_save_output(str(target))
+    assert "copy failed" in app.status_message()
+    assert "Temporary copy could not be removed" in app.status_message()
+    assert target.read_bytes() == b"existing"
+    staged = list(tmp_path.glob(".realesrgan-save-*"))
+    assert len(staged) == 1
+    staged[0].unlink()

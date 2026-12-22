@@ -284,6 +284,7 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
                 defaultextension=source.suffix,
                 filetypes=[(f"{source.suffix.upper().lstrip('.')} result", f"*{source.suffix}")],
                 initialfile=source.name,
+                confirmoverwrite=True,
             )
         if not destination_path:
             return False
@@ -320,7 +321,12 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
             return False
         finally:
             if temp_path is not None:
-                temp_path.unlink(missing_ok=True)
+                try:
+                    temp_path.unlink(missing_ok=True)
+                except OSError:
+                    self._status_text.configure(
+                        text=self.status_message() + " (Temporary copy could not be removed.)"
+                    )
         self._status_text.configure(text=f"Saved to {destination}")
         return True
 
