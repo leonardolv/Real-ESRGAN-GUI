@@ -11,6 +11,14 @@
 
 ## Completed
 
+### Task: GUI-20261222-same-name - files with the same name replaced each other's result
+- **Completed**: 2026-12-22 01:35 UTC (Claude), base `bc0123d`, branch `claude/epic-hawking-hka2gn`, PR open, not merged
+- **Problem**: queue `day1/IMG_01.png` and `day2/IMG_01.png`, Process All: both rows say Done, but the output folder holds one file, the second photo. The first row's After view and Save As showed the wrong photo. Same for `x.jpg` and `x.png` with a fixed output format, for videos, and one file at a time.
+- **Root cause**: `UpscaleController._resolve_output_path` built the name from the file name alone.
+- **Changes**: the controller remembers which input each output belongs to while the app is open; another input with the same name gets `_2`, `_3`. Repeating a file still replaces its own result. README.
+- **Verification** (real window, worker and files; the network is a stand-in): new `tests/test_same_name_outputs.py`, 5 of 6 cases fail on the base, 6 pass now. GUI and utility tests: 93 passed, 2 skipped, 2 failed (`test_app_shortcuts_and_status_bar_tooltips`, `test_real_esrgan_app_fullscreen_and_action_triggers`); the same 2 fail on the base. `test_model.py`, `test_utils.py` and `test_discriminator_arch.py` were not run (`basicsr` missing here).
+- **Not covered**: files left in the output folder by an earlier session are still replaced, as before.
+
 ### Task: GUI-20261221-queue-results - Upscale results went to the wrong file when the queue changed during a run
 - **Completed**: 2026-12-21 19:51 UTC, agent Claude, branch `claude/epic-hawking-5tptc0`, base `c6f7b88`. PR open, not merged.
 - **Problem / Root Cause**: a job kept only the queue row it started from. After Move Up / Move Down, Remove or Clear All during a run, `RealESRGANApp._on_worker_message()` wrote the result to whichever file now sat at that row: photo B was marked Done with photo A's output, the before/after preview compared two different pictures, **Save As** saved the wrong one, and **Process All** then skipped B as finished. Save As was also enabled for a selected file that had no output.
@@ -641,6 +649,8 @@
 
 
 ## Backlog
+
+- [UX - Medium] After Cancel the file being processed keeps showing "Processing... N%" in the queue (read in `gui/app.py`, `MsgType.LOG`, 2026-12-22; not reproduced yet).
 
 <!-- Prioritized list of identified issues and ergonomics tasks -->
 
