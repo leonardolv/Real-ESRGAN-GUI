@@ -556,10 +556,27 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         elif msg.type == MsgType.LOG:
             log_str = str(msg.data)
             self._status_text.configure(text=log_str)
-            if "cancelled" in log_str.lower():
-                self._is_batch = False
-                self.progress.finish("Operation cancelled")
-                self.settings_panel.set_upscale_button_state(True)
+
+        elif msg.type == MsgType.CANCELLED:
+            self._on_run_cancelled()
+
+    def _on_run_cancelled(self) -> None:
+        """The worker stopped early: the unfinished file goes back to Queued."""
+        for item in self._run_items:
+            if item.status == ItemStatus.PROCESSING:
+                self.queue_panel.update_item_status(
+                    self.queue_panel.index_of(item), ItemStatus.QUEUED, 0
+                )
+        text = "Cancelled"
+        if self._batch_total > 1:
+            text += f": {self._batch_completed_count} of {self._batch_total} files finished"
+            if self._batch_error_count:
+                text += f", {self._batch_error_count} failed"
+        self._is_batch = False
+        self.progress.show_cancelled(text)
+        self.settings_panel.set_upscale_button_state(True)
+        self.toolbar.set_save_enabled(self._selected_output_ready())
+        self._status_text.configure(text=text)
 
     # ================================================================== #
     #  Queue selection                                                    #
@@ -654,7 +671,7 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         self.bind("<Control-P>", self._on_process_all_shortcut)
         self.bind("<Control-Return>", self._on_process_all_shortcut)
         self.bind("<Return>", self._on_return_key)
-        self.bind("<Escape>", lambda e: self.upscale_ctrl.cancel())
+        self.bind("<Escape>", lambda e: self.trigger_cancel_progress())
         self.bind("<Delete>", lambda e: self._delete_selected())
         self.bind("<Control-q>", lambda e: self._on_close())
         self.bind("<F1>", lambda e: self.toolbar._show_about())
