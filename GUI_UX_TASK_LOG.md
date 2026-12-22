@@ -4,16 +4,19 @@
 
 ## In Progress
 
-### Task: GUI-20261222-cancel-status - Cancel leaves the file on "Processing" and can end as "Batch complete"
-- **Claimed**: 2026-12-22 10:50 UTC, agent Claude, run RUN-20261222T1038Z, base `81e9948`, branch `claude/epic-hawking-eb0flh`
-- **Scope**: `gui/app.py`, `gui/controllers/upscale_controller.py`, `gui/widgets/progress_bar.py`, tests, README
-
-
 ## Blocked / Needs Review
 
 
 
 ## Completed
+
+### Task: GUI-20261222-cancel-status - Cancel left the file on "Processing" and could end as "Batch complete"
+- **Completed**: 2026-12-22 (UTC), Claude, run RUN-20261222T1038Z, base `81e9948`, branch `claude/epic-hawking-eb0flh`. PR open at the time of writing.
+- **Problem**: after Cancel the file kept "Processing... N%" in the queue and the progress bar jumped to 100% "Done in Ns". Cancelling during the last (or only) file of Process All ended with "Batch complete: 3 items processed" although that file was never saved. `Esc` cancelled without showing "Cancelling...".
+- **Root cause**: the window learned about a cancel only by finding the word "cancelled" in a log text and never touched the queue row; the worker sent `BATCH_COMPLETE` after the loop even when its last job had been abandoned.
+- **Changes**: the worker ends a stopped run with one `MsgType.CANCELLED` message instead of `BATCH_COMPLETE`; the window puts the unfinished file back to Queued, returns the progress panel to idle and says how many files finished. `Esc` uses the same path as the Cancel button. README.
+- **Verification**: new `tests/test_cancel_run.py` (real window, buttons, worker and files; the network is a stand-in): 7 of 8 cases fail on the base, 8 pass now. Full suite results are in the PR.
+- **Not covered**: one large picture cannot be interrupted half way; Cancel takes effect when it is finished, as before.
 
 ### Task: GUI-20261222-same-name - files with the same name replaced each other's result
 - **Completed**: 2026-12-22 01:35 UTC (Claude), base `bc0123d`, branch `claude/epic-hawking-hka2gn`, PR open, not merged
@@ -654,7 +657,7 @@
 
 ## Backlog
 
-- [UX - Medium] After Cancel the file being processed keeps showing "Processing... N%" in the queue (read in `gui/app.py`, `MsgType.LOG`, 2026-12-22; not reproduced yet).
+- ~~[UX - Medium] After Cancel the file being processed keeps showing "Processing... N%" in the queue (read in `gui/app.py`, `MsgType.LOG`, 2026-12-22; not reproduced yet).~~ (Done 2026-12-22, GUI-20261222-cancel-status)
 
 <!-- Prioritized list of identified issues and ergonomics tasks -->
 

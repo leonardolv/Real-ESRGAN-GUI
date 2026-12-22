@@ -302,6 +302,11 @@ class ProgressPanel(ctk.CTkFrame):
         self._current_filename = ""
         self._cancel_callback = None
 
+    def show_cancelled(self, message: str = "Cancelled") -> None:
+        """Return to idle after the user stopped the run."""
+        self.reset()
+        self._status_label.configure(text=message)
+
     def destroy(self) -> None:
         """Clean up tooltips and child widgets."""
         for tt in getattr(self, "_tooltips", []):

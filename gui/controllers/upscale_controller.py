@@ -45,6 +45,7 @@ class MsgType(Enum):
     ERROR = auto()
     BATCH_PROGRESS = auto()
     BATCH_COMPLETE = auto()
+    CANCELLED = auto()     # last message of a run the user stopped
     LOG = auto()
 
 
@@ -100,6 +101,7 @@ class UpscaleController:
         self.model_manager = model_manager
         self._msg_queue: queue.Queue[WorkerMessage] = queue.Queue()
         self._cancel_event = threading.Event()
+        self._stopped_early = False  # work was really abandoned, not just asked to stop
         self._worker: Optional[threading.Thread] = None
         self._current_job: Optional[UpscaleJob] = None
         self._current_upsampler = None
@@ -125,8 +127,9 @@ class UpscaleController:
             self._post(MsgType.ERROR, "A job is already running.")
             return
         self._cancel_event.clear()
+        self._stopped_early = False
         self._worker = threading.Thread(
-            target=self._run_job, args=(job,), daemon=True
+            target=self._run_single, args=(job,), daemon=True
         )
         self._worker.start()
 
@@ -136,6 +139,7 @@ class UpscaleController:
             self._post(MsgType.ERROR, "A job is already running.")
             return
         self._cancel_event.clear()
+        self._stopped_early = False
         self._worker = threading.Thread(
             target=self._run_batch, args=(jobs,), daemon=True
         )
@@ -178,6 +182,11 @@ class UpscaleController:
     # ------------------------------------------------------------------ #
     #  Internal: single-job worker                                        #
     # ------------------------------------------------------------------ #
+
+    def _run_single(self, job: UpscaleJob) -> None:
+        self._run_job(job)
+        if self._stopped_early:
+            self._post(MsgType.CANCELLED)
 
     def _run_job(self, job: UpscaleJob) -> None:
         self._current_job = job
@@ -464,7 +473,7 @@ class UpscaleController:
         for i, job in enumerate(jobs):
             if self._cancelled():
                 self._post(MsgType.LOG, f"Batch cancelled at item {i + 1}/{total}")
-                return
+                break
             self._post(MsgType.BATCH_PROGRESS, {
                 "current": i + 1,
                 "total": total,
@@ -472,6 +481,10 @@ class UpscaleController:
                 "item_index": job.item_index,
             })
             self._run_job(job)
+        if self._stopped_early:
+            # Also when it was the last file that got cancelled: that run is not complete.
+            self._post(MsgType.CANCELLED)
+            return
         self._post(MsgType.BATCH_COMPLETE, {
             "total": total,
         })
@@ -597,8 +610,9 @@ class UpscaleController:
         self._msg_queue.put(WorkerMessage(type=msg_type, data=data))
 
     def _cancelled(self) -> bool:
-        """Check if cancellation was requested."""
+        """Check if cancellation was requested. Callers stop working when it was."""
         if self._cancel_event.is_set():
+            self._stopped_early = True
             self._post(MsgType.LOG, "Cancelled by user.")
             return True
         return False
