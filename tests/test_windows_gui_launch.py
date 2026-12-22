@@ -17,6 +17,10 @@ def test_clean_windows_launch(tmp_path):
     home.mkdir()
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home))
     env.pop("PYTEST_CURRENT_TEST", None)
+    # conftest sets these library variables for legacy Tk tests; the user
+    # runs the launcher from a fresh PowerShell so do not inherit them.
+    env.pop("TCL_LIBRARY", None)
+    env.pop("TK_LIBRARY", None)
     # A real child process exercises run_gui.py, not a mocked app constructor.
     with (tmp_path / "launcher.log").open("w+", encoding="utf-8") as log:
         proc = subprocess.Popen(
