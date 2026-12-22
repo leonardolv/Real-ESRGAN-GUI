@@ -104,6 +104,8 @@ class UpscaleController:
         self._current_upsampler = None
         self._current_model_name: Optional[str] = None
         self._current_upsampler_key: Optional[tuple] = None
+        # Output file -> the input it was made from, for this session
+        self._output_owners: Dict[str, str] = {}
 
         # External callback: set by the GUI
         self.on_message: Optional[Callable[[WorkerMessage], None]] = None
@@ -505,12 +507,20 @@ class UpscaleController:
             if img_mode == "RGBA":
                 ext = "png"
 
-        if job.suffix:
-            filename = f"{basename}_{job.suffix}.{ext}"
-        else:
-            filename = f"{basename}.{ext}"
+        stem = f"{basename}_{job.suffix}" if job.suffix else basename
 
-        return os.path.abspath(os.path.join(job.output_path, filename))
+        # Photos from different folders (or a .jpg and a .png) often share a name.
+        # Give the second one a number instead of replacing the first result.
+        # Upscaling the same file again still replaces its own earlier result.
+        source = os.path.abspath(job.input_path)
+        number = 1
+        while True:
+            filename = f"{stem}.{ext}" if number == 1 else f"{stem}_{number}.{ext}"
+            path = os.path.abspath(os.path.join(job.output_path, filename))
+            # casefold: IMG.png and img.png are one file on Windows and macOS
+            if self._output_owners.setdefault(path.casefold(), source) == source:
+                return path
+            number += 1
 
     def _post(self, msg_type: MsgType, data: Any = None) -> None:
         """Post a message to the UI queue."""
