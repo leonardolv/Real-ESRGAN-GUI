@@ -1,0 +1,33 @@
+name: Verify PR 7 video output on Windows
+on:
+  push:
+    branches:
+      - verify/pr7-video-cleanup-retry
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or -not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            "$env:ChocolateyInstall\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+      - run: |
+          ffmpeg -version
+          ffprobe -version
+      - run: python -m pip install pytest numpy opencv-python-headless ffmpeg-python Pillow customtkinter darkdetect tkinterdnd2
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pytest -q tests/test_gui_video_output.py
+      - run: python -m pytest -q tests/test_gui_video_output.py -k cancel
+      - run: python -m pytest -q tests/test_gui_image_output.py tests/test_same_name_outputs.py
