@@ -28,4 +28,5 @@ jobs:
           ffprobe -version
       - run: python -m pip install pytest numpy opencv-python-headless ffmpeg-python Pillow customtkinter darkdetect tkinterdnd2
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: python -m pytest -q tests/test_gui_video_output.py tests/test_gui_image_output.py tests/test_same_name_outputs.py
+      - run: python -m pytest -q tests/test_gui_video_output.py
+      - run: python -m pytest -q tests/test_gui_image_output.py tests/test_same_name_outputs.py
