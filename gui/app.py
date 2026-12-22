@@ -46,7 +46,7 @@ from gui.utils.image_utils import (
 from gui.widgets.drop_zone import DropZone
 from gui.widgets.preview_canvas import PreviewCanvas
 from gui.widgets.progress_bar import ProgressPanel
-from gui.widgets.queue_panel import ItemStatus, QueuePanel
+from gui.widgets.queue_panel import ItemStatus, QueueItem, QueuePanel
 from gui.widgets.settings_panel import SettingsPanel
 from gui.widgets.toolbar import Toolbar
 from gui.widgets.tooltip import ToolTip
@@ -88,6 +88,9 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         self._batch_completed_count: int = 0
         self._batch_error_count: int = 0
         self._last_error_text: str = ""
+        # The queue as it was when the run started: a job's ``item_index`` is a
+        # position in this list, not a row in the queue as it looks now.
+        self._run_items: List[QueueItem] = []
 
         # ---- Build UI ---- #
         self._build_toolbar()
@@ -341,6 +344,7 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         self._batch_completed_count = 0
         self._batch_error_count = 0
         self._last_error_text = ""
+        self._run_items = self.queue_panel.get_items()
         self.queue_panel.update_item_status(idx, ItemStatus.PROCESSING)
         self.settings_panel.set_upscale_button_state(False)
         self.progress.start(cancel_callback=self.upscale_ctrl.cancel, batch_total=1)
@@ -388,6 +392,7 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         self._batch_completed_count = 0
         self._batch_error_count = 0
         self._last_error_text = ""
+        self._run_items = items
         self.settings_panel.set_upscale_button_state(False)
         self.progress.start(cancel_callback=self.upscale_ctrl.cancel, batch_total=len(jobs))
         self.upscale_ctrl.submit_batch(jobs)
@@ -406,6 +411,24 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         self.upscale_ctrl.poll()
         self._poll_id = self.after(50, self._poll_worker)
 
+    def _row_for_job(self, item_index: Optional[int]) -> int:
+        """Current queue row of the file a worker message is about, or -1.
+
+        The queue can be reordered, cleared or have files removed while a run
+        is going on. Results belong to the file, so follow it to its new row
+        instead of writing to whichever file sits at the old one.
+        """
+        if item_index is None or item_index < 0:
+            return self.queue_panel.get_selected_index()
+        if item_index < len(self._run_items):
+            return self.queue_panel.index_of(self._run_items[item_index])
+        return item_index
+
+    def _selected_output_ready(self) -> bool:
+        """Whether the selected file has a finished output to Save As."""
+        item = self.queue_panel.get_selected()
+        return bool(item and item.status == ItemStatus.COMPLETED and item.output_path)
+
     def _on_worker_message(self, msg: WorkerMessage) -> None:
         """Handle messages from the upscale worker thread.
 
@@ -414,20 +437,16 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         if msg.type == MsgType.PROGRESS:
             d = msg.data
             self.progress.update_progress(d.get("percent", 0), d.get("status", ""))
-            idx = d.get("item_index")
-            if idx is None or idx < 0:
-                idx = self.queue_panel.get_selected_index()
-            if idx is not None and idx >= 0:
+            idx = self._row_for_job(d.get("item_index"))
+            if idx >= 0:
                 self.queue_panel.update_item_status(
                     idx, ItemStatus.PROCESSING, d.get("percent", 0)
                 )
 
         elif msg.type == MsgType.COMPLETE:
             d = msg.data
-            idx = d.get("item_index")
-            if idx is None or idx < 0:
-                idx = self.queue_panel.get_selected_index()
-            if idx is not None and idx >= 0:
+            idx = self._row_for_job(d.get("item_index"))
+            if idx >= 0:
                 self.queue_panel.update_item_status(
                     idx, ItemStatus.COMPLETED, 100, d.get("output_path", "")
                 )
@@ -435,10 +454,10 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
             # Record item completion for batch cadence & speed calculation
             self.progress.item_finished()
 
-            # Load output into preview if matching current selection or only item
+            # Load output into preview if it belongs to the selected file
             output_path = d.get("output_path", "")
             selected_idx = self.queue_panel.get_selected_index()
-            if (idx == selected_idx or selected_idx < 0) and output_path and os.path.isfile(output_path):
+            if idx >= 0 and idx == selected_idx and output_path and os.path.isfile(output_path):
                 try:
                     if is_video_file(output_path):
                         self.preview.set_output_video(output_path)
@@ -452,17 +471,10 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
             if not self._is_batch:
                 self.progress.finish("✓ Upscaling complete")
                 self.settings_panel.set_upscale_button_state(True)
-                self.toolbar.set_save_enabled(bool(output_path))
+                self.toolbar.set_save_enabled(self._selected_output_ready())
                 self._status_text.configure(text=f"✓ Saved: {os.path.basename(output_path)}")
             else:
-                selected_item = self.queue_panel.get_selected()
-                self.toolbar.set_save_enabled(
-                    bool(
-                        selected_item
-                        and selected_item.status == ItemStatus.COMPLETED
-                        and selected_item.output_path
-                    )
-                )
+                self.toolbar.set_save_enabled(self._selected_output_ready())
                 self._status_text.configure(
                     text=f"✓ [{self._batch_completed_count}/{self._batch_total}] Saved: {os.path.basename(output_path)}"
                 )
@@ -473,12 +485,7 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
             total = d.get("total", self._batch_completed_count)
             self._is_batch = False
             self.settings_panel.set_upscale_button_state(True)
-            selected_item = self.queue_panel.get_selected()
-            save_ready = bool(
-                selected_item
-                and selected_item.status == ItemStatus.COMPLETED
-                and selected_item.output_path
-            )
+            save_ready = self._selected_output_ready()
             if self._batch_error_count > 0 and self._batch_completed_count == 0:
                 err_summary = self._last_error_text or "All items failed"
                 self.progress.set_error(err_summary)
@@ -508,7 +515,7 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         elif msg.type == MsgType.ERROR:
             if isinstance(msg.data, dict):
                 error_text = str(msg.data.get("error", ""))
-                idx = msg.data.get("item_index")
+                idx = self._row_for_job(msg.data.get("item_index"))
             else:
                 error_text = str(msg.data)
                 idx = self.queue_panel.get_selected_index()
@@ -524,9 +531,7 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
                 self.settings_panel.set_upscale_button_state(True)
                 self._status_text.configure(text=f"Error: {error_text[:80]}")
 
-            if idx is None or idx < 0:
-                idx = self.queue_panel.get_selected_index()
-            if idx is not None and idx >= 0:
+            if idx >= 0:
                 self.queue_panel.update_item_status(idx, ItemStatus.ERROR, error=error_text)
 
             # Show error dialog for CUDA OOM (guarded in headless / test runs)
@@ -544,9 +549,9 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         elif msg.type == MsgType.BATCH_PROGRESS:
             d = msg.data
             self.progress.update_batch(d["current"], d["total"], d.get("file", ""))
-            idx = d.get("item_index")
-            if idx is not None and 0 <= idx < self.queue_panel.count:
-                self.queue_panel.select(idx)
+            if d.get("item_index") is not None:
+                # select() ignores -1, the row of a file no longer listed
+                self.queue_panel.select(self._row_for_job(d["item_index"]))
 
         elif msg.type == MsgType.LOG:
             log_str = str(msg.data)
