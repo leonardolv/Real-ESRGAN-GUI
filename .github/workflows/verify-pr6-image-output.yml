@@ -1,0 +1,21 @@
+name: Verify PR 6 image output
+on:
+  push:
+    branches:
+      - verify/pr6-image-current-master
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pytest numpy opencv-python-headless
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pytest -q tests/test_gui_image_output.py tests/test_same_name_outputs.py
