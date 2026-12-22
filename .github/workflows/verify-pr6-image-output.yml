@@ -16,6 +16,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install pytest numpy opencv-python-headless
+      - run: python -m pip install pytest numpy opencv-python-headless Pillow customtkinter darkdetect tkinterdnd2 ffmpeg-python
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pytest -q tests/test_gui_image_output.py tests/test_same_name_outputs.py
