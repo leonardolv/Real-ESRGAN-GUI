@@ -439,9 +439,18 @@ class UpscaleController:
                         except OSError:
                             pass
             if temp_path is not None:
-                try:
-                    temp_path.unlink(missing_ok=True)
-                except OSError:
+                # Windows can briefly retain FFmpeg's output handle after wait().
+                for delay in (0, 0.05, 0.1, 0.2, 0.4, 0.8):
+                    if delay:
+                        time.sleep(delay)
+                    try:
+                        temp_path.unlink(missing_ok=True)
+                        break
+                    except PermissionError:
+                        continue
+                    except OSError:
+                        break
+                if temp_path.exists():
                     self._post(MsgType.LOG, f"Could not remove temporary video: {temp_path}")
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
