@@ -117,6 +117,8 @@ Other recommended projects:<br>
 
 ### 🖼️ Graphical User Interface (GUI)
 
+Video exports replace an existing output only after FFmpeg finishes successfully. Cancelling or failing an export preserves the previous file. Use a different output folder or suffix if the export name would match the original video.
+
 We now provide a native, modern desktop GUI for Real-ESRGAN! You can easily upscale images and videos using a drag-and-drop interface with live before/after previews.
 
 To launch the GUI:

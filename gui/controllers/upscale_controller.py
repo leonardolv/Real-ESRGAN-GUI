@@ -283,6 +283,10 @@ class UpscaleController:
             temp_path.unlink(missing_ok=True)
 
     def _run_video_job(self, job: UpscaleJob) -> None:
+        from subprocess import TimeoutExpired
+        from tempfile import NamedTemporaryFile
+
+        stream_reader = stream_writer = temp_path = None
         try:
             self._post(MsgType.PROGRESS, {"percent": 0, "status": "Loading model…"})
             upsampler = self._get_upsampler(job)
@@ -309,7 +313,17 @@ class UpscaleController:
             nb_frames = max(0, info["nb_frames"])
             
             save_path = self._resolve_output_path(job, is_video=True)
-            os.makedirs(os.path.dirname(save_path), exist_ok=True)
+            source, destination = Path(job.input_path), Path(save_path)
+            if source.resolve() == destination.resolve() or (
+                destination.exists() and source.samefile(destination)
+            ):
+                self._post(MsgType.ERROR, "Choose a different output folder or filename to keep the original video.")
+                return
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with NamedTemporaryFile(
+                dir=destination.parent, suffix=destination.suffix, delete=False
+            ) as staged:
+                temp_path = Path(staged.name)
             
             self._post(MsgType.PROGRESS, {"percent": 5, "status": "Starting video stream…"})
             
@@ -317,7 +331,7 @@ class UpscaleController:
             stream_reader = (
                 ffmpeg.input(job.input_path).output(
                     'pipe:', format='rawvideo', pix_fmt='bgr24', loglevel='error'
-                ).run_async(pipe_stdin=True, pipe_stdout=True, cmd=ffmpeg_path)
+                ).run_async(pipe_stdout=True, cmd=ffmpeg_path)
             )
             
             # Setup Writer
@@ -332,14 +346,14 @@ class UpscaleController:
             if has_audio:
                 audio = ffmpeg.input(job.input_path).audio
                 stream_writer = ffmpeg.output(
-                    writer_input, audio, save_path, 
+                    writer_input, audio, str(temp_path),
                     pix_fmt='yuv420p', vcodec='libx264', acodec='copy', loglevel='error'
-                ).overwrite_output().run_async(pipe_stdin=True, pipe_stdout=True, cmd=ffmpeg_path)
+                ).overwrite_output().run_async(pipe_stdin=True, cmd=ffmpeg_path)
             else:
                 stream_writer = ffmpeg.output(
-                    writer_input, save_path, 
+                    writer_input, str(temp_path),
                     pix_fmt='yuv420p', vcodec='libx264', loglevel='error'
-                ).overwrite_output().run_async(pipe_stdin=True, pipe_stdout=True, cmd=ffmpeg_path)
+                ).overwrite_output().run_async(pipe_stdin=True, cmd=ffmpeg_path)
 
             # Face enhancer
             face_enhancer = None
@@ -356,6 +370,8 @@ class UpscaleController:
                 if not in_bytes:
                     break
                     
+                if len(in_bytes) != width * height * 3:
+                    raise RuntimeError("FFmpeg returned an incomplete video frame.")
                 img = np.frombuffer(in_bytes, np.uint8).reshape([height, width, 3])
                 
                 if face_enhancer:
@@ -363,38 +379,30 @@ class UpscaleController:
                 else:
                     output, _ = upsampler.enhance(img, outscale=job.outscale)
                 
+                if self._cancelled():
+                    return
                 stream_writer.stdin.write(output.astype(np.uint8).tobytes())
                 
                 frame_idx += 1
                 if frame_idx % max(1, nb_frames // 100) == 0:
                     self._post(MsgType.PROGRESS, video_frame_progress(frame_idx, nb_frames))
 
-            # Close pipes and kill processes if cancelled
             if self._cancelled():
-                stream_reader.kill()
-                stream_writer.kill()
-                
-            try:
-                if stream_reader.stdout:
-                    stream_reader.stdout.close()
-                stream_reader.wait(timeout=2)
-            except Exception:
-                pass
-                
-            try:
-                if stream_writer.stdin:
-                    stream_writer.stdin.close()
-                stream_writer.wait(timeout=2)
-            except Exception:
-                pass
-            
-            if self._cancelled():
-                if os.path.exists(save_path):
-                    try:
-                        os.remove(save_path)
-                    except OSError:
-                        pass
                 return
+
+            stream_reader.stdout.close()
+            stream_writer.stdin.close()
+            reader_code = stream_reader.wait(timeout=30)
+            writer_code = stream_writer.wait(timeout=30)
+            if reader_code or writer_code:
+                raise RuntimeError(
+                    f"FFmpeg failed (decoder exit {reader_code}, encoder exit {writer_code})."
+                )
+            if frame_idx == 0 or temp_path.stat().st_size == 0:
+                raise RuntimeError("FFmpeg did not produce a video with frames.")
+            if self._cancelled():
+                return
+            os.replace(temp_path, destination)
 
             self._post(MsgType.PROGRESS, {"percent": 100, "status": "Done"})
             self._post(MsgType.COMPLETE, {
@@ -409,9 +417,41 @@ class UpscaleController:
                 self._post(MsgType.ERROR, "GPU out of memory! Try setting Tile Size to 256 or 512 in Settings.")
             else:
                 self._post(MsgType.ERROR, f"Runtime error: {err}")
+        except (OSError, TimeoutExpired) as e:
+            if not self._cancelled():
+                self._post(MsgType.ERROR, f"Could not export video: {e}")
         except Exception as e:
             self._post(MsgType.ERROR, f"Error: {e}\n{traceback.format_exc()}")
         finally:
+            for process in (stream_reader, stream_writer):
+                if process is None:
+                    continue
+                try:
+                    if process.poll() is None:
+                        process.kill()
+                    process.wait(timeout=5)
+                except (OSError, TimeoutExpired):
+                    pass
+                for pipe in (process.stdin, process.stdout):
+                    if pipe is not None:
+                        try:
+                            pipe.close()
+                        except OSError:
+                            pass
+            if temp_path is not None:
+                # Windows can briefly retain FFmpeg's output handle after wait().
+                for delay in (0, 0.05, 0.1, 0.2, 0.4, 0.8):
+                    if delay:
+                        time.sleep(delay)
+                    try:
+                        temp_path.unlink(missing_ok=True)
+                        break
+                    except PermissionError:
+                        continue
+                    except OSError:
+                        break
+                if temp_path.exists():
+                    self._post(MsgType.LOG, f"Could not remove temporary video: {temp_path}")
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
