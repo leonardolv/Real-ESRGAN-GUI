@@ -6,6 +6,8 @@
 
 ## Blocked / Needs Review
 
+- 2026-12-22T23:44:00Z | Dot | PACKAGE-20261222-gui-install | base f1430fa | Correct fork installation and invalid package requirement metadata. Baseline wheel metadata failed on pip extra-index directive; fixed wheel builds and all 13 metadata dependencies verified locally. Windows clean install/launch CI pending; no model inference, release or merge.
+
 
 
 ## Completed
