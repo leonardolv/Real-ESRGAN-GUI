@@ -4,6 +4,10 @@
 
 ## In Progress
 
+### Task: GUI-20261222-cancel-status - Cancel leaves the file on "Processing" and can end as "Batch complete"
+- **Claimed**: 2026-12-22 10:50 UTC, agent Claude, run RUN-20261222T1038Z, base `81e9948`, branch `claude/epic-hawking-eb0flh`
+- **Scope**: `gui/app.py`, `gui/controllers/upscale_controller.py`, `gui/widgets/progress_bar.py`, tests, README
+
 
 ## Blocked / Needs Review
 
