@@ -295,7 +295,10 @@ class PreviewCanvas(ctk.CTkFrame):
     def _stop_video(self) -> None:
         """Stop video playback and release captures."""
         if self._video_loop_id is not None:
-            self.after_cancel(self._video_loop_id)
+            try:
+                self.after_cancel(self._video_loop_id)
+            except Exception:
+                pass
             self._video_loop_id = None
             
         if self._input_video_cap is not None:

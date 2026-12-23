@@ -10,6 +10,26 @@
 
 ## Completed
 
+### Task: Close PIL image file handles immediately on preview load and guard worker/video teardown timers (2026-12-23T22:23:00Z)
+- **Completed**: 2026-12-23
+- **Problem / Root Cause**:
+  - `RealESRGANApp._on_worker_message()` and `_on_queue_item_selected()` (`gui/app.py`) opened preview images via bare `Image.open(...)` calls without closing the `PIL.Image` handle after `PreviewCanvas` copied the pixels, keeping Windows file locks open on input/output images until garbage collection.
+  - `RealESRGANApp._poll_worker()` did not re-check `self.winfo_exists()` or guard `tk.TclError` after `self.upscale_ctrl.poll()`, `_on_close()` waited until `destroy()` to cancel `_poll_id`, and `PreviewCanvas._stop_video()` called `self.after_cancel()` without a teardown guard.
+- **Solution & Code Changes**:
+  - `gui/app.py`:
+    - Wrapped `Image.open(...)` calls in `_on_worker_message()` and `_on_queue_item_selected()` in `with Image.open(...) as ...:` context managers so image file handles close immediately once `PreviewCanvas` copies the frame.
+    - Guarded `self.winfo_exists()` and `tk.TclError` both before and after `self.upscale_ctrl.poll()` inside `_poll_worker()`, clearing `_poll_id = None` on exit; cancelled `_poll_id` at the start of `_on_close()`.
+  - `gui/widgets/preview_canvas.py`:
+    - Guarded `self.after_cancel(self._video_loop_id)` in `_stop_video()` against teardown exceptions.
+  - `tests/test_gui.py`:
+    - Extended `test_worker_error_batch_completion_and_selection_save_sync` to verify immediate Windows file deletion after previewing completed items and clean `_poll_worker()` termination when `winfo_exists()` becomes False mid-poll.
+- **Test Results & Verification Evidence**:
+  - `python -m ruff check gui/app.py gui/widgets/preview_canvas.py --select F821,F822,F823,E9,F63,F7,B023,F401,F841,F811`: `All checks passed!`.
+  - `python -u -m pytest tests/test_gui_image_output.py tests/test_gui.py -k "test_failed_image_export or test_image_export_refuses or test_successful_image_export or test_worker_error_batch_completion_and_selection_save_sync or test_settings_panel_download_model_error_recovery" -v --tb=short`: `7 passed, 48 deselected in 5.41s`.
+  - `python -u -m pytest tests/test_gui_image_output.py tests/test_same_name_outputs.py -q --tb=short`: `11 passed in 11.55s`.
+  - `python -u -m pytest tests/test_gui.py -q --tb=short`: `49 passed, 1 failed in 56.87s` (`TestGUIWidgetsHeadless::test_toolbar_button_texts_and_app_settings_query_helpers` hits the pre-existing Windows Python 3.14 `_tkinter.TclError` on `tcl_findLibrary` / `init.tcl`).
+- **Status**: Completed
+
 ### Task: Guard PreviewCanvas video playback loop against destroyed widgets and remove unused imports
 - **Completed**: 2026-12-23
 - **Problem / Root Cause**:

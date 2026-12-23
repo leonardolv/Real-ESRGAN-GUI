@@ -2204,7 +2204,25 @@ def test_worker_error_batch_completion_and_selection_save_sync(tmp_path):
             assert app.trigger_select_queue_index(1) is True
             assert app.preview_has_input() is False
             assert app.is_save_enabled() is False
+
+            # Previewing completed files releases image handles immediately (no Windows lock leak)
+            # and polling stops cleanly if the window is destroyed mid-poll.
+            assert app.trigger_select_queue_index(0) is True
+            assert app.preview_has_input() is True
+            assert app.preview_has_output() is True
+            img1.unlink()
+            out1.unlink()
+            assert not img1.exists()
+            assert not out1.exists()
+
+            app.upscale_ctrl.poll.side_effect = lambda: app.destroy()
+            app._poll_worker()
+            assert app._poll_id is None
         finally:
-            app._on_close()
+            try:
+                if app.winfo_exists():
+                    app._on_close()
+            except Exception:
+                pass
             gc.collect()
 

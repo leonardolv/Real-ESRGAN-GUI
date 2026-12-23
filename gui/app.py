@@ -403,11 +403,19 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         """Poll the worker message queue (called every 50ms)."""
         try:
             if not self.winfo_exists():
+                self._poll_id = None
                 return
-        except Exception:
+        except tk.TclError:
+            self._poll_id = None
             return
         self.upscale_ctrl.poll()
-        self._poll_id = self.after(50, self._poll_worker)
+        try:
+            if not self.winfo_exists():
+                self._poll_id = None
+                return
+            self._poll_id = self.after(50, self._poll_worker)
+        except tk.TclError:
+            self._poll_id = None
 
     def _row_for_job(self, item_index: Optional[int]) -> int:
         """Current queue row of the file a worker message is about, or -1.
@@ -460,8 +468,8 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
                     if is_video_file(output_path):
                         self.preview.set_output_video(output_path)
                     else:
-                        output_img = Image.open(output_path)
-                        self.preview.set_output_image(output_img)
+                        with Image.open(output_path) as output_img:
+                            self.preview.set_output_image(output_img)
                 except Exception:
                     pass
 
@@ -587,8 +595,8 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
                 if is_video_file(item.path):
                     self.preview.set_input_video(item.path)
                 else:
-                    img = Image.open(item.path)
-                    self.preview.set_input_image(img)
+                    with Image.open(item.path) as img:
+                        self.preview.set_input_image(img)
             except Exception:
                 self.preview.clear()
         else:
@@ -602,8 +610,8 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
                     if is_video_file(item.output_path):
                         self.preview.set_output_video(item.output_path)
                     else:
-                        out_img = Image.open(item.output_path)
-                        self.preview.set_output_image(out_img)
+                        with Image.open(item.output_path) as out_img:
+                            self.preview.set_output_image(out_img)
                     save_ready = True
                 except Exception:
                     save_ready = False
@@ -780,6 +788,12 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
 
     def _on_close(self) -> None:
         """Clean shutdown."""
+        if hasattr(self, "_poll_id") and self._poll_id is not None:
+            try:
+                self.after_cancel(self._poll_id)
+            except Exception:
+                pass
+            self._poll_id = None
         self._save_geometry()
         # Save current settings
         settings = self.settings_panel.get_settings()
