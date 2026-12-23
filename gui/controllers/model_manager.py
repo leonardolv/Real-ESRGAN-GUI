@@ -5,7 +5,6 @@ and metadata.  Scans the ``weights/`` directory on startup and reports which
 models are already available.
 """
 
-import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Optional

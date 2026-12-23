@@ -8,7 +8,7 @@ States:
 """
 
 import tkinter as tk
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 import cv2
 import customtkinter as ctk
@@ -395,28 +395,42 @@ class PreviewCanvas(ctk.CTkFrame):
 
     def _play_video_frame(self) -> None:
         """Read the next frame from videos, render, and schedule the next frame."""
+        try:
+            if not self.winfo_exists():
+                self._video_loop_id = None
+                return
+        except tk.TclError:
+            self._video_loop_id = None
+            return
+
         if not self._is_video:
             self._video_loop_id = None
             return
 
         delay_ms = max(10, int(1000 / self._video_fps))
 
-        if self._is_paused:
-            self._video_loop_id = self.after(delay_ms, self._play_video_frame)
-            return
+        try:
+            if self._is_paused:
+                self._video_loop_id = self.after(delay_ms, self._play_video_frame)
+                return
 
-        # Read frame
-        if self._read_and_render_once():
-            self._current_frame += 1
-            self._update_time_label()
-        else:
-            # End of video -> loop back
-            self._current_frame = 0
-            self._sync_video_caps(0)
-            self._read_and_render_once()
-            self._update_time_label()
+            # Read frame
+            if self._read_and_render_once():
+                self._current_frame += 1
+                self._update_time_label()
+            else:
+                # End of video -> loop back
+                self._current_frame = 0
+                self._sync_video_caps(0)
+                self._read_and_render_once()
+                self._update_time_label()
 
-        self._video_loop_id = self.after(delay_ms, self._play_video_frame)
+            if self.winfo_exists():
+                self._video_loop_id = self.after(delay_ms, self._play_video_frame)
+            else:
+                self._video_loop_id = None
+        except tk.TclError:
+            self._video_loop_id = None
 
     # ================================================================== #
     #  Rendering                                                          #

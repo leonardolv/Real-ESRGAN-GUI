@@ -10,6 +10,26 @@
 
 ## Completed
 
+### Task: Guard PreviewCanvas video playback loop against destroyed widgets and remove unused imports
+- **Completed**: 2026-12-23
+- **Problem / Root Cause**:
+  - `PreviewCanvas._play_video_frame()` (`gui/widgets/preview_canvas.py`) called `self._read_and_render_once()` and `self.after(delay_ms, self._play_video_frame)` without checking `self.winfo_exists()` or catching `tk.TclError`, risking unhandled Tcl callback exceptions if the widget was destroyed while a scheduled frame tick remained queued.
+  - `gui/app.py`, `gui/controllers/model_manager.py`, and `gui/widgets/preview_canvas.py` had unused `F401` imports (`generate_thumbnail`, `is_image_file`, `os`, `List`).
+- **Solution & Code Changes**:
+  - `gui/widgets/preview_canvas.py`:
+    - Added `self.winfo_exists()` and `tk.TclError` guards around frame rendering and `self.after()` rescheduling in `_play_video_frame()`, clearing `self._video_loop_id = None` on exit; removed unused `typing.List` import.
+  - `gui/app.py` & `gui/controllers/model_manager.py`:
+    - Removed unused `generate_thumbnail`, `is_image_file`, and `os` imports.
+  - `tests/test_gui.py`:
+    - Added `test_preview_canvas_play_video_frame_stops_when_destroyed` verifying `_play_video_frame()` clears `_video_loop_id` cleanly when `winfo_exists()` is False.
+- **Test Results & Verification Evidence**:
+  - `python -m ruff check gui/widgets/preview_canvas.py gui/app.py gui/controllers/model_manager.py --select F821,F822,F823,E9,F63,F7,B023,F401,F841`: `All checks passed!`.
+  - `python -m pytest tests/test_gui.py -k "test_preview_canvas_play_video_frame_stops_when_destroyed" -v --tb=short` (with `QT_QPA_PLATFORM=offscreen`): `1 passed, 49 deselected in 3.57s`.
+  - `python -m pytest tests/test_gui_image_output.py tests/test_same_name_outputs.py -q --tb=short`: `11 passed in 10.56s`.
+  - `python -m pytest tests/test_gui.py -q --tb=short`: `49 passed, 1 failed in 52.24s` (`TestGUIWidgetsHeadless::test_real_esrgan_app_properties_and_query_helpers` fails with pre-existing Windows Python 3.14 `_tkinter.TclError` on `tk.tcl` / `init.tcl`, reproduced identically on `origin/master` `f1430fa`).
+  - Pre-existing environment/Tcl issues on `origin/master` (`f1430fa`): `tests/test_queue_edits_during_run.py` (`15 passed, 1 error` vs `4 passed, 1 error` on `origin/master`), `tests/test_cancel_run.py` (`6 passed, 2 errors`), and `tests/test_gui_video_output.py` (`ModuleNotFoundError: No module named 'ffmpeg'`).
+- **Status**: Completed
+
 ### Task: GUI-20261222-cancel-status - Cancel left the file on "Processing" and could end as "Batch complete"
 - **Completed**: 2026-12-22 (UTC), Claude, run RUN-20261222T1038Z, base `81e9948`, branch `claude/epic-hawking-eb0flh`. PR open at the time of writing.
 - **Problem**: after Cancel the file kept "Processing... N%" in the queue and the progress bar jumped to 100% "Done in Ns". Cancelling during the last (or only) file of Process All ended with "Batch complete: 3 items processed" although that file was never saved. `Esc` cancelled without showing "Cancelling...".

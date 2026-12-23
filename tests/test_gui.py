@@ -1949,6 +1949,19 @@ class TestGUIWidgetsHeadless:
             except Exception:
                 pass
 
+    def test_preview_canvas_play_video_frame_stops_when_destroyed(self, ctk_root, monkeypatch):
+        """Ensure _play_video_frame stops cleanly without TclError when canvas is destroyed."""
+        canvas = PreviewCanvas(ctk_root)
+        canvas.pack()
+        canvas._is_video = True
+        canvas._is_paused = True
+        canvas._video_fps = 30
+        canvas._video_loop_id = "fake-id"
+
+        monkeypatch.setattr(canvas, "winfo_exists", lambda: False)
+        canvas._play_video_frame()
+        assert canvas._video_loop_id is None
+
 
 def test_preview_canvas_playback_and_slider_triggers(tmp_path):
     from unittest.mock import patch, MagicMock
@@ -2194,5 +2207,4 @@ def test_worker_error_batch_completion_and_selection_save_sync(tmp_path):
         finally:
             app._on_close()
             gc.collect()
-
 

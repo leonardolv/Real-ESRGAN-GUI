@@ -4,6 +4,8 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 ## Summary (update every run)
 
+- 2026-12-23: Guarded `PreviewCanvas._play_video_frame()` against destroyed widgets (`winfo_exists()` / `tk.TclError`), removed unused `F401` imports in `gui/app.py`, `gui/controllers/model_manager.py`, and `gui/widgets/preview_canvas.py`, and added regression test in `tests/test_gui.py`. See `GUI_UX_TASK_LOG.md`.
+
 - 2026-12-22: GUI-20261222-same-name - files with the same name no longer replace each other's result. See GUI_UX_TASK_LOG.md.
 - 2026-12-21: GUI-20261221-queue-results - upscale results stay with their own file when the queue is edited during a run. See GUI_UX_TASK_LOG.md.
 - 2026-12-08: Tracked and cancelled SettingsPanel._download_poll_id on destroy and model switches, guarded stale download callbacks, and widened torchvision compatibility shim error handling. 49 passed in tests/test_gui.py.

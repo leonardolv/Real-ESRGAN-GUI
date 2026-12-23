@@ -35,8 +35,6 @@ from gui.controllers.upscale_controller import (
 )
 from gui.utils.config import Config
 from gui.utils.image_utils import (
-    generate_thumbnail,
-    is_image_file,
     is_supported_file,
     is_video_file,
     IMAGE_EXTENSIONS,
