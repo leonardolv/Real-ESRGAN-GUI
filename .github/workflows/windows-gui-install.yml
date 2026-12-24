@@ -1,0 +1,46 @@
+name: Windows GUI clean installation
+on:
+  pull_request:
+    paths:
+      - 'setup.py'
+      - 'requirements.txt'
+      - 'README.md'
+      - 'README_CN.md'
+      - 'run_gui.py'
+      - 'gui/**'
+      - 'tests/check_install_metadata.py'
+      - 'tests/test_windows_gui_launch.py'
+      - '.github/workflows/windows-gui-install.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  clean-install:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Follow documented CPU installation in an isolated environment
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install "setuptools==80.9.0" wheel cython numpy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip install --no-build-isolation --no-deps -e .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify installed metadata and real GUI launch
+        run: |
+          .\.venv\Scripts\python.exe tests/check_install_metadata.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip install pytest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pytest -q tests/test_windows_gui_launch.py tests/test_gui.py -k "clean_windows_launch or clean_install_opens_synthetic_image or image_extensions_detection or generate_thumbnail"

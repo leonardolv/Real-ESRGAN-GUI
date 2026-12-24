@@ -168,11 +168,13 @@ Usage: realesrgan-ncnn-vulkan.exe -i infile -o outfile [options]...
 
 #### 安装
 
+本仓库是 [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) 的桌面 GUI 分支。Windows CPU GUI 的独立虚拟环境安装步骤见 [英文安装指南](README.md#installation-on-windows-cpu)。
+
 1. 把项目克隆到本地
 
     ```bash
-    git clone https://github.com/xinntao/Real-ESRGAN.git
-    cd Real-ESRGAN
+    git clone https://github.com/leonardolv/Real-ESRGAN-GUI.git
+    cd Real-ESRGAN-GUI
     ```
 
 2. 安装各种依赖
@@ -185,7 +187,7 @@ Usage: realesrgan-ncnn-vulkan.exe -i infile -o outfile [options]...
     pip install facexlib
     pip install gfpgan
     pip install -r requirements.txt
-    python setup.py develop
+    python -m pip install -e .
     ```
 
 ## :zap: 快速上手

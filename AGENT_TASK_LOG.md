@@ -61,6 +61,8 @@ Status: in progress (Claude) - see Completed.
 
 ## Completed
 
+- 2026-12-22T23:44:00Z | Dot | PACKAGE-20261222-gui-install | base f1430fa | Correct fork installation and invalid package requirement metadata. Baseline wheel metadata failed on pip extra-index directive; fixed wheel builds and all 13 metadata dependencies verified locally. Windows clean install/launch CI pending; no model inference, release or merge.
+
 ### 2026-12-08 UTC - Track SettingsPanel download poll timer, isolate model switches, and widen torchvision shim guard
 Status: **done** (Antigravity)
 - gui/widgets/settings_panel.py: Added _download_poll_id, _download_generation, and _cancel_download_poll() called before new downloads and in destroy(); ignored stale download results when the user switches models mid-download.
