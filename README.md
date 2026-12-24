@@ -137,6 +137,8 @@ Features:
 
 **Cancelling a run:** press **Cancel** or `Esc`. The app shows **Cancelling...** until the picture or video frame it is working on is finished, then the unfinished file goes back to **Queued** and files that were already done stay **Done**. For example, cancel **Process All** during the third of three photos: the status bar says "Cancelled: 2 of 3 files finished", and pressing **Process All** again only upscales the third one.
 
+**Save As:** after processing finishes, select the completed result and save a byte-for-byte copy using its existing file extension. This is not a conversion tool. The native dialog requests confirmation before replacing an existing file; a direct programmatic destination is treated as an explicit replacement request. Choosing a queued original or result (including a link to it) is refused. If the copy fails, any previous file at the chosen destination remains unchanged. Use a different filename when prompted and retry.
+
 **Files with the same name:** results never replace each other. For example, add `day1/IMG_01.png` and `day2/IMG_01.png` and press **Process All**: the output folder gets `IMG_01_out.png` and `IMG_01_out_2.png` (with the default suffix), and selecting either row shows its own before/after. Upscaling the same file again replaces its own earlier result. The app only remembers this while it is open, so to keep results from an earlier session choose another **Output Folder** or suffix first.
 
 ### ⚡ Quick Inference

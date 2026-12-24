@@ -261,32 +261,72 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
             self.config_store.add_recent_file(p)
 
     def _save_output(self, destination_path: Optional[str] = None) -> bool:
-        """Save the current output image via Save As dialog or to provided destination path."""
+        """Save a byte-for-byte copy of the selected result, preserving originals."""
+        import shutil
+        import tempfile
+
         item = self.queue_panel.get_selected()
-        if not item or not item.output_path:
+        if not item or item.status != ItemStatus.COMPLETED or not item.output_path:
+            self._status_text.configure(text="No completed result selected")
+            return False
+        if self.upscale_ctrl.is_busy:
+            self._status_text.configure(text="Wait for processing to finish before Save As")
             return False
 
-        if destination_path is not None:
-            import shutil
-            shutil.copy2(item.output_path, destination_path)
-            self._status_text.configure(text=f"Saved to {destination_path}")
-            return True
-
-        if os.environ.get("QT_QPA_PLATFORM") == "offscreen" or "PYTEST_CURRENT_TEST" in os.environ:
+        source = Path(item.output_path)
+        if destination_path is None:
+            if os.environ.get("QT_QPA_PLATFORM") == "offscreen" or "PYTEST_CURRENT_TEST" in os.environ:
+                return False
+            destination_path = tk.filedialog.asksaveasfilename(
+                title="Save a copy of the upscaled result",
+                defaultextension=source.suffix,
+                filetypes=[(f"{source.suffix.upper().lstrip('.')} result", f"*{source.suffix}")],
+                initialfile=source.name,
+                confirmoverwrite=True,
+            )
+        if not destination_path:
             return False
 
-        save_path = tk.filedialog.asksaveasfilename(
-            title="Save upscaled image",
-            defaultextension=".png",
-            filetypes=[("PNG", "*.png"), ("JPEG", "*.jpg"), ("WebP", "*.webp")],
-            initialfile=os.path.basename(item.output_path),
-        )
-        if save_path:
-            import shutil
-            shutil.copy2(item.output_path, save_path)
-            self._status_text.configure(text=f"Saved to {save_path}")
-            return True
-        return False
+        destination = Path(destination_path)
+        temp_path = None
+        try:
+            if not source.is_file() or source.stat().st_size == 0:
+                raise OSError("Result is missing or empty. Upscale again before saving.")
+            if destination.suffix.lower() != source.suffix.lower():
+                raise OSError(f"Use the {source.suffix} extension. Save As copies, not converts, the result.")
+
+            protected = [source]
+            for queued in self.queue_panel.get_items():
+                protected.append(Path(queued.path))
+                if queued.output_path:
+                    protected.append(Path(queued.output_path))
+            for path in protected:
+                if path.resolve() == destination.resolve() or (
+                    path.exists() and destination.exists() and path.samefile(destination)
+                ):
+                    raise OSError("Choose a different filename to protect queued inputs and results.")
+
+            with tempfile.NamedTemporaryFile(
+                dir=destination.parent, prefix=".realesrgan-save-", suffix=source.suffix, delete=False
+            ) as staged:
+                temp_path = Path(staged.name)
+            shutil.copyfile(source, temp_path)
+            if temp_path.stat().st_size != source.stat().st_size:
+                raise OSError("Incomplete result copy.")
+            os.replace(temp_path, destination)
+        except (OSError, RuntimeError) as exc:
+            self._status_text.configure(text=f"Save As failed: {exc}")
+            return False
+        finally:
+            if temp_path is not None:
+                try:
+                    temp_path.unlink(missing_ok=True)
+                except OSError:
+                    self._status_text.configure(
+                        text=self.status_message() + " (Temporary copy could not be removed.)"
+                    )
+        self._status_text.configure(text=f"Saved to {destination}")
+        return True
 
     def _open_output_folder(self) -> None:
         """Open the output folder in the system file manager."""

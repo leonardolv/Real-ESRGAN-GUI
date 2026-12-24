@@ -55,6 +55,8 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 ## In Progress
 
+- 2026-12-22T22:17:00Z | Dot | GUI-20261222-safe-save-as | base f1430fa | protect sources and existing file bytes during Save As; CI pending.
+
 ### 2026-12-20 - Preview thumbnails: transparency and 16-bit images (gui/utils/image_utils.py)
 Status: in progress (Claude) - see Completed.
 
