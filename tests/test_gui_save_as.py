@@ -127,3 +127,30 @@ def test_cleanup_failure_does_not_mask_failed_save(ready, tmp_path, monkeypatch)
     staged = list(tmp_path.glob(".realesrgan-save-*"))
     assert len(staged) == 1
     staged[0].unlink()
+
+
+def test_reset_does_not_save_previous_result(ready, tmp_path, monkeypatch):
+    app, first, second, result = ready
+    before = first.read_bytes(), second.read_bytes(), result.read_bytes()
+    target = tmp_path / "existing.png"
+    target.write_bytes(b"keep previous destination")
+    # Exercise the same reset action used by the row's context menu.
+    app.queue_panel.select(0)
+    assert app.is_save_enabled() and app.preview.has_output()
+    assert app.trigger_reset_queue_item_status(0)
+    assert not app.is_save_enabled() and not app.preview.has_output()
+    assert app.queue_panel.get_selected().status is ItemStatus.QUEUED
+    # Keyboard shortcuts bypass the disabled toolbar: the action itself must refuse.
+    attempts = []
+    def choose(**kw):
+        attempts.append(kw)
+        return str(target)
+    monkeypatch.setattr("tkinter.filedialog.asksaveasfilename", choose)
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.delenv("QT_QPA_PLATFORM", raising=False)
+    assert not app._save_output()
+    assert "No completed result" in app.status_message()
+    assert not attempts
+    assert not app.trigger_save_output(str(target))
+    assert target.read_bytes() == b"keep previous destination"
+    assert before == (first.read_bytes(), second.read_bytes(), result.read_bytes())

@@ -268,7 +268,7 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         import tempfile
 
         item = self.queue_panel.get_selected()
-        if not item or not item.output_path:
+        if not item or item.status != ItemStatus.COMPLETED or not item.output_path:
             self._status_text.configure(text="No completed result selected")
             return False
         if self.upscale_ctrl.is_busy:
