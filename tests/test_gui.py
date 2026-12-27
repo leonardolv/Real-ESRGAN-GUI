@@ -2090,7 +2090,7 @@ def test_advanced_settings_queue_status_and_app_file_save_triggers(tmp_path):
             Image.new("RGB", (128, 128), color="blue").save(out_img)
             item = queue.get_selected()
             assert item is not None
-            item.output_path = str(out_img)
+            queue.update_item_status(0, ItemStatus.COMPLETED, 100, str(out_img))
 
             saved_dest = tmp_path / "saved_export.png"
             assert app.trigger_save_output(str(saved_dest)) is True

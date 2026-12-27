@@ -55,6 +55,9 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 ## In Progress
 
+- 2026-12-22T22:17:00Z | Dot | GUI-20261222-safe-save-as | base f1430fa | protect sources and existing file bytes during Save As; CI pending.
+- 2026-12-27 | Claude | GUI-20261222-safe-save-as | review with master 193ff461 and #13 on Linux: confirmed master can overwrite a queued original through Save As, and this branch refuses it. Fixed: saved copies became private (0600) on Linux and macOS, now they keep the permissions of the result. New test fails without the fix. Linux suite: only 2 tests fail, also on master (need `os.startfile` and a window manager). Drag and drop was off in these runs.
+
 ### 2026-12-20 - Preview thumbnails: transparency and 16-bit images (gui/utils/image_utils.py)
 Status: in progress (Claude) - see Completed.
 

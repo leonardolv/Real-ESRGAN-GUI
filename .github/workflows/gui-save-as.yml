@@ -1,0 +1,20 @@
+name: GUI Save As regression
+on:
+  pull_request:
+    paths:
+      - 'gui/**'
+      - 'tests/test_gui*.py'
+      - 'tests/test_same_name_outputs.py'
+      - '.github/workflows/gui-save-as.yml'
+jobs:
+  focused:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install pytest pillow numpy opencv-python-headless customtkinter tkinterdnd2 ffmpeg-python
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pytest -q tests/test_gui_save_as.py tests/test_gui_image_output.py tests/test_same_name_outputs.py
+      - run: python -m pytest -q tests/test_gui.py -k advanced_settings_queue_status_and_app_file_save_triggers

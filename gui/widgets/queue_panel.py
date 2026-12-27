@@ -536,7 +536,7 @@ class QueuePanel(ctk.CTkFrame):
         if item.status in (ItemStatus.COMPLETED, ItemStatus.ERROR):
             menu.add_command(
                 label="Reset Status to Queued",
-                command=lambda: self.update_item_status(idx, ItemStatus.QUEUED, 0),
+                command=lambda: self.trigger_reset_item_status(idx),
             )
 
         menu.add_command(
@@ -844,6 +844,8 @@ class QueuePanel(ctk.CTkFrame):
         """Programmatically reset item status at index back to queued."""
         if 0 <= idx < len(self._items):
             self.update_item_status(idx, ItemStatus.QUEUED, 0)
+            if self._selected_idx == idx and self._on_item_selected:
+                self._on_item_selected(self._items[idx])
             return True
         return False
 
