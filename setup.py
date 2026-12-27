@@ -75,7 +75,16 @@ def get_version():
 def get_requirements(filename='requirements.txt'):
     here = os.path.dirname(os.path.realpath(__file__))
     with open(os.path.join(here, filename), 'r') as f:
-        requires = [line.replace('\n', '') for line in f.readlines()]
+        requires = []
+        for line in f:
+            requirement = line.strip()
+            if not requirement or requirement.startswith('#'):
+                continue
+            # Pip index selection belongs to requirements.txt, not wheel metadata.
+            # Do not silently drop unsupported options or actual dependencies.
+            if requirement.startswith(('--extra-index-url ', '--extra-index-url=')):
+                continue
+            requires.append(requirement)
     return requires
 
 
@@ -90,12 +99,13 @@ if __name__ == '__main__':
         author='Xintao Wang',
         author_email='xintao.wang@outlook.com',
         keywords='computer vision, pytorch, image restoration, super-resolution, esrgan, real-esrgan',
-        url='https://github.com/xinntao/Real-ESRGAN',
+        url='https://github.com/leonardolv/Real-ESRGAN-GUI',
+        project_urls={'Upstream': 'https://github.com/xinntao/Real-ESRGAN'},
         include_package_data=True,
         packages=find_packages(exclude=('options', 'datasets', 'experiments', 'results', 'tb_logger', 'wandb')),
         classifiers=[
             'Development Status :: 4 - Beta',
-            'License :: OSI Approved :: Apache Software License',
+            'License :: OSI Approved :: BSD License',
             'Operating System :: OS Independent',
             'Programming Language :: Python :: 3',
             'Programming Language :: Python :: 3.7',

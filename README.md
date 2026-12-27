@@ -4,9 +4,13 @@
 
 ## <div align="center"><b><a href="README.md">English</a> | <a href="README_CN.md">简体中文</a></b></div>
 
+**Real-ESRGAN-GUI** is a desktop-interface fork of [Xintao Wang and collaborators’ Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN). The research, original models and citations remain attributed to the upstream authors. The GUI is installed from this repository.
+
 <div align="center">
 
 👀[**Demos**](#-demos-videos) **|** 🚩[**Updates**](#-updates) **|** ⚡[**Usage**](#-quick-inference) **|** 🏰[**Model Zoo**](docs/model_zoo.md) **|** 🔧[Install](#-dependencies-and-installation)  **|** 💻[Train](docs/Training.md) **|** ❓[FAQ](docs/FAQ.md) **|** 🎨[Contribution](docs/CONTRIBUTING.md)
+
+**Upstream project badges (not GUI-fork releases):**
 
 [![download](https://img.shields.io/github/downloads/xinntao/Real-ESRGAN/total.svg)](https://github.com/xinntao/Real-ESRGAN/releases)
 [![PyPI](https://img.shields.io/pypi/v/realesrgan)](https://pypi.org/project/realesrgan/)
@@ -88,30 +92,25 @@ Other recommended projects:<br>
 
 ## 🔧 Dependencies and Installation
 
-- Python >= 3.7 (Recommend to use [Anaconda](https://www.anaconda.com/download/#linux) or [Miniconda](https://docs.conda.io/en/latest/miniconda.html))
-- [PyTorch >= 1.7](https://pytorch.org/)
+For the desktop GUI, use Python 3.11 (64-bit on Windows), Git, and a fresh virtual environment. The following PowerShell recipe uses a matching CPU-only PyTorch/torchvision pair; a GPU is not required to open the GUI. CPU inference can be slow. For GPU installations, select the matching PyTorch and torchvision packages using the [official PyTorch instructions](https://pytorch.org/get-started/locally/) instead of the CPU pair below.
 
-### Installation
+### Installation on Windows (CPU)
 
-1. Clone repo
+```powershell
+git clone https://github.com/leonardolv/Real-ESRGAN-GUI.git
+cd Real-ESRGAN-GUI
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install "setuptools==80.9.0" wheel cython numpy
+.\.venv\Scripts\python.exe -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install --no-build-isolation --no-deps -e .
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe run_gui.py
+```
 
-    ```bash
-    git clone https://github.com/xinntao/Real-ESRGAN.git
-    cd Real-ESRGAN
-    ```
+The commands use the virtual environment directly, so PowerShell activation is not needed. On Linux/macOS, substitute `python3.11` for `py -3.11`, use `.venv/bin/python` for subsequent commands, and install a matched PyTorch pair for your platform. Native GUI smoke coverage is Windows only. Video processing also requires the FFmpeg and ffprobe executables on PATH (installing the Python wrapper alone does not provide these). Model weights are downloaded separately when needed; the startup check does not validate neural inference or GPU acceleration.
 
-1. Install dependent packages
-
-    ```bash
-    # Install basicsr - https://github.com/xinntao/BasicSR
-    # We use BasicSR for both training and inference
-    pip install basicsr
-    # facexlib and gfpgan are for face enhancement
-    pip install facexlib
-    pip install gfpgan
-    pip install -r requirements.txt
-    python setup.py develop
-    ```
+The linked portable NCNN executables, PyPI package, online demos and model releases below are **upstream resources**, not packaged installers for this GUI fork.
 
 ---
 
@@ -121,7 +120,7 @@ Video exports replace an existing output only after FFmpeg finishes successfully
 
 We now provide a native, modern desktop GUI for Real-ESRGAN! You can easily upscale images and videos using a drag-and-drop interface with live before/after previews.
 
-To launch the GUI:
+To launch the GUI after activating the environment (or use the full virtual-environment Python path above):
 ```bash
 python run_gui.py
 ```
