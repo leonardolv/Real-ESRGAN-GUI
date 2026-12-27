@@ -315,6 +315,8 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
             shutil.copyfile(source, temp_path)
             if temp_path.stat().st_size != source.stat().st_size:
                 raise OSError("Incomplete result copy.")
+            # Temporary files are private to the user on Linux and macOS.
+            shutil.copymode(source, temp_path)
             os.replace(temp_path, destination)
         except (OSError, RuntimeError) as exc:
             self._status_text.configure(text=f"Save As failed: {exc}")

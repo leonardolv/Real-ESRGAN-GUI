@@ -154,3 +154,12 @@ def test_reset_does_not_save_previous_result(ready, tmp_path, monkeypatch):
     assert not app.trigger_save_output(str(target))
     assert target.read_bytes() == b"keep previous destination"
     assert before == (first.read_bytes(), second.read_bytes(), result.read_bytes())
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file permissions")
+def test_saved_copy_keeps_result_permissions(ready, tmp_path):
+    app, _, _, result = ready
+    result.chmod(0o644)
+    target = tmp_path / "shared.png"
+    assert app.trigger_save_output(str(target))
+    assert target.stat().st_mode & 0o777 == 0o644
