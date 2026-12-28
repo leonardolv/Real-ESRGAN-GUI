@@ -87,6 +87,7 @@ class QueuePanel(ctk.CTkFrame):
         self._is_drag_active: bool = False
         self._active_tooltips: List[ToolTip] = []
         self._button_tooltips: List[ToolTip] = []
+        self._context_menu: Optional[tk.Menu] = None
 
         # Header
         header = ctk.CTkFrame(self, fg_color="transparent", height=36)
@@ -348,8 +349,19 @@ class QueuePanel(ctk.CTkFrame):
                 pass
         self._active_tooltips = []
 
+    def _destroy_context_menu(self) -> None:
+        """Destroy any previously created queue context menu to avoid Win32 HMENU leaks."""
+        menu = getattr(self, "_context_menu", None)
+        if menu is not None:
+            try:
+                menu.destroy()
+            except Exception:
+                pass
+            self._context_menu = None
+
     def destroy(self) -> None:
-        """Clean up tooltips and destroy widget."""
+        """Clean up tooltips, menus, and destroy widget."""
+        self._destroy_context_menu()
         self._cleanup_tooltips()
         for tip in getattr(self, "_button_tooltips", []):
             try:
@@ -509,7 +521,9 @@ class QueuePanel(ctk.CTkFrame):
         self.select(idx)
         item = self._items[idx]
 
+        self._destroy_context_menu()
         menu = tk.Menu(self, tearoff=0)
+        self._context_menu = menu
         menu.add_command(
             label="Open File Location",
             command=lambda: self._open_file_in_explorer(item.path),

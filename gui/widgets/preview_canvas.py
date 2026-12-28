@@ -313,6 +313,8 @@ class PreviewCanvas(ctk.CTkFrame):
         """Toggle video play/pause state."""
         self._is_paused = not self._is_paused
         self._update_controls_ui()
+        if self._is_video and not self._is_paused:
+            self._start_video()
 
     def _update_controls_ui(self) -> None:
         """Update button state and visibility."""
@@ -414,7 +416,7 @@ class PreviewCanvas(ctk.CTkFrame):
 
         try:
             if self._is_paused:
-                self._video_loop_id = self.after(delay_ms, self._play_video_frame)
+                self._video_loop_id = None
                 return
 
             # Read frame

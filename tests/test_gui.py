@@ -1962,6 +1962,37 @@ class TestGUIWidgetsHeadless:
         canvas._play_video_frame()
         assert canvas._video_loop_id is None
 
+    def test_paused_video_does_not_spin_after_loop_and_context_menu_cleans_up(self, ctk_root, tmp_path, monkeypatch):
+        """Ensure paused PreviewCanvas stops timer ticks, QueuePanel tracks/destroys context menus, and ToolTip unbinds."""
+        canvas = PreviewCanvas(ctk_root)
+        canvas.pack()
+        canvas._is_video = True
+        canvas._is_paused = True
+        canvas._video_fps = 30
+        canvas._play_video_frame()
+        assert canvas._video_loop_id is None
+
+        queue = QueuePanel(ctk_root)
+        queue.pack()
+        img = tmp_path / "menu_test.png"
+        Image.new("RGB", (10, 10)).save(img)
+        queue.add_files([str(img)])
+        monkeypatch.setattr("tkinter.Menu.tk_popup", lambda self, x, y: None)
+        event = type("E", (), {"x_root": 10, "y_root": 10})()
+        queue._show_context_menu(event, 0)
+        first_menu = queue._context_menu
+        assert first_menu is not None
+        assert first_menu.winfo_exists()
+        queue._show_context_menu(event, 0)
+        assert not first_menu.winfo_exists()
+        assert queue._context_menu is not None
+        queue.destroy()
+        assert queue._context_menu is None
+
+        tip = ToolTip(ctk_root, "hello")
+        tip.destroy()
+        assert tip._bound_widgets == []
+
 
 def test_preview_canvas_playback_and_slider_triggers(tmp_path):
     from unittest.mock import patch, MagicMock
