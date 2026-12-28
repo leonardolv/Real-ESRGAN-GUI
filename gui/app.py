@@ -37,6 +37,7 @@ from gui.utils.config import Config
 from gui.utils.image_utils import (
     is_supported_file,
     is_video_file,
+    upright,
     IMAGE_EXTENSIONS,
     VIDEO_EXTENSIONS,
     ALL_EXTENSIONS,
@@ -638,7 +639,7 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
                     self.preview.set_input_video(item.path)
                 else:
                     with Image.open(item.path) as img:
-                        self.preview.set_input_image(img)
+                        self.preview.set_input_image(upright(img))
             except Exception:
                 self.preview.clear()
         else:

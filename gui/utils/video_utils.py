@@ -68,10 +68,21 @@ def _tag(tags: dict, prefix: str):
     return None
 
 
+def _is_turned_sideways(stream: dict) -> bool:
+    """Whether players, and FFmpeg when it decodes, turn this video by 90 or 270 degrees."""
+    rotation = _tag(stream.get("tags") or {}, "ROTATE")  # FFmpeg before 5
+    for side_data in stream.get("side_data_list") or []:
+        if "rotation" in side_data:
+            rotation = side_data["rotation"]
+    return round(_to_float(rotation) / 90) % 2 == 1
+
+
 def get_video_info(video_path: str) -> dict:
     """Return basic metadata for a video file using ffprobe.
 
     Returns dict with keys: width, height, fps, duration_s, nb_frames, has_audio.
+    Width and height are those of the decoded, upright frame: phones store
+    portrait clips sideways and FFmpeg turns them while decoding.
     Returns empty dict on failure.
     """
     ffprobe = shutil.which("ffprobe")
@@ -127,9 +138,14 @@ def get_video_info(video_path: str) -> dict:
         if nb_frames <= 0 and duration_s > 0 and fps > 0:
             nb_frames = int(round(duration_s * fps))
 
+        width = _to_int(video_stream.get("width"))
+        height = _to_int(video_stream.get("height"))
+        if _is_turned_sideways(video_stream):
+            width, height = height, width
+
         return {
-            "width": _to_int(video_stream.get("width")),
-            "height": _to_int(video_stream.get("height")),
+            "width": width,
+            "height": height,
             "fps": round(fps, 3),
             "duration_s": round(duration_s, 2),
             "nb_frames": nb_frames,
