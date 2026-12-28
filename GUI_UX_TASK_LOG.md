@@ -14,6 +14,27 @@
 
 ## Completed
 
+### Task: Stop paused PreviewCanvas video timer spin and clean up QueuePanel context menus and ToolTip bindings (2026-12-28T20:27:00Z)
+- **Completed**: 2026-12-28
+- **Problem / Root Cause**:
+  - `PreviewCanvas._play_video_frame()` (`gui/widgets/preview_canvas.py`) rescheduled `self.after(delay_ms, self._play_video_frame)` continuously while `self._is_paused` was `True`, spinning a 30 Hz UI timer unnecessarily when a video was paused.
+  - `QueuePanel._show_context_menu()` (`gui/widgets/queue_panel.py`) created a new `tk.Menu` on every right-click without tracking or destroying prior/open menu handles, leaking Win32 `HMENU` handles.
+  - `ToolTip.destroy()` (`gui/widgets/tooltip.py`) only unbound `<Enter>` and `<Leave>`, leaving `<Button-1>`, `<Button-3>`, and `<Destroy>` bindings attached, and `ThumbnailToolTip` retained `_cached_photo` on destruction.
+- **Solution & Code Changes**:
+  - `gui/widgets/preview_canvas.py`:
+    - Stopped rescheduling `_play_video_frame()` while `self._is_paused` is `True` (clearing `_video_loop_id = None`) and resumed `_start_video()` from `_toggle_pause()` when unpausing.
+  - `gui/widgets/queue_panel.py`:
+    - Tracked `self._context_menu` and added `_destroy_context_menu()` called before creating a new context menu and during `QueuePanel.destroy()`.
+  - `gui/widgets/tooltip.py`:
+    - Unbound `<Enter>`, `<Leave>`, `<Button-1>`, `<Button-3>`, and `<Destroy>` in `ToolTip.destroy()` and cleared `_cached_photo` / `_cached_path` in `ThumbnailToolTip.destroy()`.
+  - `tests/test_gui.py`:
+    - Added `test_paused_video_does_not_spin_after_loop_and_context_menu_cleans_up`.
+- **Test Results & Verification Evidence** (`QT_QPA_PLATFORM=offscreen`, Python 3.14.3):
+  - `ruff check gui/widgets/queue_panel.py gui/widgets/tooltip.py gui/widgets/preview_canvas.py --select F821,F822,F823,E9,F63,F7,B023,F811`: `All checks passed!`.
+  - `python -u -m pytest tests/test_same_name_outputs.py tests/test_gui_image_output.py -q --tb=short`: `11 passed in 11.22s`.
+  - `python -u -m pytest tests/test_gui.py -k "test_paused_video_does_not_spin_after_loop_and_context_menu_cleans_up or test_preview_canvas_play_video_frame_stops_when_destroyed or test_queue_panel_context_menu_and_status_reset or test_preview_canvas_video_controls_cursors_and_tooltips" -v --tb=short`: `4 passed, 47 deselected in 3.89s`.
+- **Status**: Completed
+
 ### Task: Close PIL image file handles immediately on preview load and guard worker/video teardown timers (2026-12-23T22:23:00Z)
 - **Completed**: 2026-12-23
 - **Problem / Root Cause**:

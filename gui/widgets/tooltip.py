@@ -146,11 +146,11 @@ class ToolTip:
         """Permanently clean up bindings and destroy any active window."""
         self.hide_tip()
         for w in self._bound_widgets:
-            try:
-                w.unbind("<Enter>")
-                w.unbind("<Leave>")
-            except Exception:
-                pass
+            for seq in ("<Enter>", "<Leave>", "<Button-1>", "<Button-3>", "<Destroy>"):
+                try:
+                    w.unbind(seq)
+                except Exception:
+                    pass
         self._bound_widgets.clear()
 
 
@@ -276,3 +276,9 @@ class ThumbnailToolTip(ToolTip):
 
         except Exception:
             self.hide_tip()
+
+    def destroy(self) -> None:
+        """Release cached thumbnail PhotoImage and clean up bindings."""
+        self._cached_photo = None
+        self._cached_path = None
+        super().destroy()
