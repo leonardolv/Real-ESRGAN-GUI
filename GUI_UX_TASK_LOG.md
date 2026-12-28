@@ -4,6 +4,8 @@
 
 ## In Progress
 
+- GUI-20261228-phone-rotation - 2026-12-28T00:40:00Z, Claude, base 7f94030, branch claude/epic-hawking-1dwmh1. Portrait phone photos come out sideways and portrait phone videos come out scrambled but reported as complete.
+
 - GUI-20261222-safe-save-as - 2026-12-22T22:17:00Z, Dot, base f1430fa. Save As previously copied directly over originals or prior results, mislabeled format, and surfaced exceptions. Stage copy and atomically replace, reject source/result aliases and different extensions, show errors. Actual GUI regression tests use stub model and synthetic PNGs. CI pending.
 
 ## Blocked / Needs Review
