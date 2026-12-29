@@ -20,6 +20,11 @@
 - **Verification**: `tests/test_phone_rotation.py` drives the real window, worker and FFmpeg with a stand-in for the network. On the base every rotated photo and the 90 and 270 degree videos fail. Full suite on Linux: 140 passed, 7 skipped, 2 failed; the same 2 fail on the base (121 passed). Window inspected before and after at 1100 x 700.
 - **Windows check repaired**: Tk windows sometimes failed to open in tests ("Can't find a usable tk.tcl" or "init.tcl"). Measured on the Windows runner with tests that existed before: 5 of 24 runs failed with the default pytest capture, 0 of 24 with `--capture=sys`. That is now set in `setup.cfg`. No test was changed or skipped for it.
 - **Not checked**: portrait videos on Windows, a real phone file, a real model, and FFmpeg older than 6.1 (its `rotate` tag is covered with sample ffprobe output).
+- **Second-run review**: 2026-12-29 (UTC), Claude, run RUN-20261229T0004Z-claude. Two regressions found and fixed, so another run has to review the new commit.
+  - Adding a PNG decoded the whole picture on the window's thread to look for a rotation note (1.5 s for one 48 megapixel file, 0 s on master). Only the block headers are read now (3 ms). A note stored after the picture data is still found.
+  - A video turned by an angle such as 60 degrees came out correct on master and scrambled here, because the size was swapped although FFmpeg keeps it. The size is now swapped only within 1 degree of 90 or 270, as FFmpeg does.
+  - Both new tests fail without the fix. Full suite on Linux: 143 passed, 7 skipped, and the same 2 failures as on master 9e7f8d7 (122 passed).
+  <!-- RESUME: A run other than RUN-20261228T0004Z-claude and RUN-20261229T0004Z-claude reviews the last commit, repeats the suite and merges the PR. -->
 
 - GUI-20261222-safe-save-as - 2026-12-22T22:17:00Z, Dot, base f1430fa. Save As previously copied directly over originals or prior results, mislabeled format, and surfaced exceptions. Stage copy and atomically replace, reject source/result aliases and different extensions, show errors. Actual GUI regression tests use stub model and synthetic PNGs. CI pending. [Reconciled 2026-12-28 by Claude: PR #12 merged 2026-12-27]
 

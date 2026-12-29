@@ -74,7 +74,8 @@ def _is_turned_sideways(stream: dict) -> bool:
     for side_data in stream.get("side_data_list") or []:
         if "rotation" in side_data:
             rotation = side_data["rotation"]
-    return round(_to_float(rotation) / 90) % 2 == 1
+    # FFmpeg keeps the frame size for any other angle.
+    return abs(_to_float(rotation) % 180 - 90) < 1
 
 
 def get_video_info(video_path: str) -> dict:

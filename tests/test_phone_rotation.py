@@ -109,6 +109,31 @@ def test_turning_keeps_sixteen_bit_values_and_transparency(tmp_path):
     np.testing.assert_array_equal(turned, np.rot90(pixels, -1))
 
 
+def test_adding_a_png_without_a_note_does_not_decode_it(tmp_path, monkeypatch):
+    from PIL import PngImagePlugin
+
+    plain, tagged = tmp_path / "plain.png", _photo(tmp_path / "tagged.png", 6)
+    text = PngImagePlugin.PngInfo()
+    text.add_text("Comment", "an ordinary note")
+    Image.fromarray(_pixels()).save(plain, pnginfo=text)
+    # Some programs write the rotation note after the picture data.
+    data = open(tagged, "rb").read()
+    start = data.index(b"eXIf") - 4
+    end = start + 12 + int.from_bytes(data[start:start + 4], "big")
+    late = tmp_path / "late.png"
+    late.write_bytes(data[:start] + data[end:-12] + data[start:end] + data[-12:])
+    for path in (tagged, late):
+        info = get_image_info(path)
+        assert (info["width"], info["height"]) == (32, 48)
+
+    def decoded(self):
+        raise AssertionError("the whole picture was read")
+
+    monkeypatch.setattr(PngImagePlugin.PngImageFile, "load", decoded)
+    info = get_image_info(plain)
+    assert (info["width"], info["height"], info["format"]) == (48, 32, "PNG")
+
+
 def test_unreadable_rotation_note_is_ignored(tmp_path):
     broken = tmp_path / "broken.jpg"
     broken.write_bytes(b"not a picture")
@@ -129,7 +154,7 @@ def _first_frame(path, width, height):
 
 @pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"),
                     reason="FFmpeg and ffprobe are required")
-@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+@pytest.mark.parametrize("rotation", [0, 60, 90, 180, 270])
 def test_video_result_looks_like_the_original(app, tmp_path, rotation):
     still, flat, source = tmp_path / "s.png", tmp_path / "flat.mp4", tmp_path / "clip.mp4"
     Image.fromarray(_pixels()).save(still)

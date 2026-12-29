@@ -42,10 +42,31 @@ def upright(img: Image.Image) -> Image.Image:
         return img  # unreadable note: show the picture as stored
 
 
+def _png_may_hold_note(path: str | Path) -> bool:
+    """Whether a PNG has a block that can carry a rotation note.
+
+    Only the block headers are read. Pillow decodes the whole picture before
+    it answers "no note", which would freeze the window for large files.
+    """
+    with open(path, "rb") as f:
+        f.seek(8)  # PNG signature
+        while len(header := f.read(8)) == 8:
+            length, kind = int.from_bytes(header[:4], "big"), header[4:]
+            if kind == b"eXIf":
+                return True
+            keyword = f.read(min(length, 22)) if kind in (b"tEXt", b"zTXt", b"iTXt") else b""
+            if keyword.startswith((b"Raw profile type exif", b"XML:com.adobe.xmp")):
+                return True
+            f.seek(length - len(keyword) + 4, 1)  # rest of the block and its checksum
+    return False
+
+
 def _exif_orientation(path: str | Path) -> int:
     """Return the EXIF orientation (1-8) of *path*; 1 when absent or unreadable."""
     try:
         with Image.open(path) as img:
+            if img.format == "PNG" and not _png_may_hold_note(path):
+                return 1
             value = img.getexif().get(_ORIENTATION_TAG, 1)
     except Exception:
         return 1
@@ -78,7 +99,7 @@ def get_image_info(path: str | Path) -> dict:
     try:
         with Image.open(p) as img:
             info["width"], info["height"] = img.size
-            if img.getexif().get(_ORIENTATION_TAG) in (5, 6, 7, 8):
+            if _exif_orientation(p) in (5, 6, 7, 8):
                 info["width"], info["height"] = img.height, img.width
             info["mode"] = img.mode  # "RGB", "RGBA", "L", etc.
             info["format"] = img.format  # "JPEG", "PNG", …
