@@ -860,13 +860,21 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
         self.destroy()
 
     def destroy(self) -> None:
-        """Cleanly cancel timers and destroy window."""
+        """Cleanly cancel timers, tooltips, and destroy window."""
         if hasattr(self, "_poll_id") and self._poll_id is not None:
             try:
                 self.after_cancel(self._poll_id)
             except Exception:
                 pass
             self._poll_id = None
+        for tip_attr in ("_status_tooltip", "_gpu_tooltip"):
+            tip = getattr(self, tip_attr, None)
+            if tip is not None:
+                try:
+                    tip.destroy()
+                except Exception:
+                    pass
+                setattr(self, tip_attr, None)
         super().destroy()
 
     def _update_gpu_info(self) -> None:

@@ -8,7 +8,7 @@ States:
 """
 
 import tkinter as tk
-from typing import Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import customtkinter as ctk
@@ -56,6 +56,8 @@ class PreviewCanvas(ctk.CTkFrame):
         self._is_video = False
         self._video_loop_id: Optional[str] = None
         self._video_fps = 30.0
+        self._top_bindings: List[Tuple[Any, str, str]] = []
+        self._destroyed: bool = False
 
         # Canvas
         self._canvas = tk.Canvas(
@@ -188,12 +190,17 @@ class PreviewCanvas(ctk.CTkFrame):
 
         # Keyboard
         top = self.winfo_toplevel()
-        top.bind("<Control-equal>", lambda e: self._zoom_step(1))
-        top.bind("<Control-minus>", lambda e: self._zoom_step(-1))
-        top.bind("<Control-0>", lambda e: self._fit_to_canvas())
-        top.bind("<Left>", self._nudge_slider_left)
-        top.bind("<Right>", self._nudge_slider_right)
-        top.bind("<space>", self._toggle_slider)
+        for seq, handler in (
+            ("<Control-equal>", self._on_zoom_in_shortcut),
+            ("<Control-minus>", self._on_zoom_out_shortcut),
+            ("<Control-0>", self._on_zoom_fit_shortcut),
+            ("<Left>", self._nudge_slider_left),
+            ("<Right>", self._nudge_slider_right),
+            ("<space>", self._toggle_slider),
+        ):
+            funcid = top.bind(seq, handler, add="+")
+            if funcid:
+                self._top_bindings.append((top, seq, funcid))
 
     # ================================================================== #
     #  Public API                                                         #
@@ -240,19 +247,31 @@ class PreviewCanvas(ctk.CTkFrame):
             
             self._start_video()
             self._update_controls_ui()
+        else:
+            self._input_video_cap.release()
+            self._input_video_cap = None
+            self._is_video = False
+            self._update_controls_ui()
 
     def set_output_video(self, path: str) -> None:
         """Set the output video for comparison and start paused."""
+        if self._output_video_cap is not None:
+            self._output_video_cap.release()
+            self._output_video_cap = None
+
+        cap = cv2.VideoCapture(path)
+        if not cap.isOpened():
+            cap.release()
+            self._has_output = False
+            self._output_image = None
+            return
+
         self._is_video = True
         self._is_paused = True
         self._output_image = None
         self._has_output = True
         self._slider_pos = 0.5
-        
-        if self._output_video_cap is not None:
-            self._output_video_cap.release()
-            
-        self._output_video_cap = cv2.VideoCapture(path)
+        self._output_video_cap = cap
         
         # Sync input video to current frame
         if self._input_video_cap is not None:
@@ -361,7 +380,7 @@ class PreviewCanvas(ctk.CTkFrame):
     def _step_forward(self):
         if not self._is_video: return
         self._is_paused = True
-        self._current_frame = min(self._total_frames - 1, self._current_frame + 1)
+        self._current_frame = min(max(0, self._total_frames - 1), self._current_frame + 1)
         self._sync_video_caps(self._current_frame)
         self._read_and_render_once()
         self._update_controls_ui()
@@ -443,10 +462,17 @@ class PreviewCanvas(ctk.CTkFrame):
 
     def _render(self) -> None:
         """Redraw the canvas content based on current state."""
-        self._canvas.delete("all")
+        if self._destroyed:
+            return
+        try:
+            if not self.winfo_exists() or not self._canvas.winfo_exists():
+                return
+            self._canvas.delete("all")
 
-        cw = self._canvas.winfo_width()
-        ch = self._canvas.winfo_height()
+            cw = self._canvas.winfo_width()
+            ch = self._canvas.winfo_height()
+        except tk.TclError:
+            return
         if cw <= 1 or ch <= 1:
             return
 
@@ -584,20 +610,48 @@ class PreviewCanvas(ctk.CTkFrame):
     #  Zoom & Pan                                                         #
     # ================================================================== #
 
+    def _on_zoom_in_shortcut(self, event=None) -> Optional[str]:
+        if self._destroyed or not self.winfo_exists():
+            return None
+        self._zoom_step(1)
+        return None
+
+    def _on_zoom_out_shortcut(self, event=None) -> Optional[str]:
+        if self._destroyed or not self.winfo_exists():
+            return None
+        self._zoom_step(-1)
+        return None
+
+    def _on_zoom_fit_shortcut(self, event=None) -> Optional[str]:
+        if self._destroyed or not self.winfo_exists():
+            return None
+        self._fit_to_canvas()
+        return None
+
     def _fit_to_canvas(self) -> None:
         """Reset zoom and pan to fit the image in canvas."""
+        if self._destroyed or not self.winfo_exists():
+            return
         self._zoom = 1.0
         self._pan_x = 0.0
         self._pan_y = 0.0
-        self._zoom_label.configure(text="100%")
+        try:
+            self._zoom_label.configure(text="100%")
+        except tk.TclError:
+            return
         self._render()
 
     def _zoom_step(self, direction: int) -> None:
         """Zoom in (+1) or out (-1) by 0.25x steps."""
+        if self._destroyed or not self.winfo_exists():
+            return
         new_zoom = self._zoom + direction * 0.25
         new_zoom = max(0.25, min(8.0, new_zoom))
         self._zoom = new_zoom
-        self._zoom_label.configure(text=f"{int(self._zoom * 100)}%")
+        try:
+            self._zoom_label.configure(text=f"{int(self._zoom * 100)}%")
+        except tk.TclError:
+            return
         self._render()
 
     def _on_scroll(self, event) -> None:
@@ -669,8 +723,16 @@ class PreviewCanvas(ctk.CTkFrame):
         except Exception:
             return False
 
+    def _is_alive(self) -> bool:
+        if getattr(self, "_destroyed", False):
+            return False
+        try:
+            return bool(self.winfo_exists())
+        except tk.TclError:
+            return False
+
     def _nudge_slider_left(self, event=None) -> Optional[str]:
-        if self._is_text_entry_focused():
+        if not self._is_alive() or self._is_text_entry_focused():
             return None
         if self._has_output:
             self._slider_pos = max(0.02, self._slider_pos - 0.05)
@@ -679,7 +741,7 @@ class PreviewCanvas(ctk.CTkFrame):
         return None
 
     def _nudge_slider_right(self, event=None) -> Optional[str]:
-        if self._is_text_entry_focused():
+        if not self._is_alive() or self._is_text_entry_focused():
             return None
         if self._has_output:
             self._slider_pos = min(0.98, self._slider_pos + 0.05)
@@ -689,7 +751,7 @@ class PreviewCanvas(ctk.CTkFrame):
 
     def _toggle_slider(self, event=None) -> Optional[str]:
         """Toggle between 50/50 and 0/100 (or play/pause if video)."""
-        if self._is_text_entry_focused():
+        if not self._is_alive() or self._is_text_entry_focused():
             return None
         if self._is_video:
             self._toggle_pause()
@@ -824,7 +886,16 @@ class PreviewCanvas(ctk.CTkFrame):
         return tips
 
     def destroy(self) -> None:
-        """Clean up video captures and child tooltips on widget destruction."""
+        """Clean up video captures, toplevel bindings, and child tooltips on widget destruction."""
+        self._destroyed = True
+        for top, seq, funcid in getattr(self, "_top_bindings", []):
+            try:
+                if top.winfo_exists():
+                    top.unbind(seq, funcid)
+            except Exception:
+                pass
+        if hasattr(self, "_top_bindings"):
+            self._top_bindings.clear()
         self._stop_video()
         for tip_attr in (
             "_tip_zoom_out",
