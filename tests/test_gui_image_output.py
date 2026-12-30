@@ -33,7 +33,7 @@ def test_failed_image_export_preserves_previous_output(job_setup, monkeypatch, f
     if failure == "locked":
         monkeypatch.setattr("gui.controllers.upscale_controller.os.replace", fail_replace)
     else:
-        monkeypatch.setattr(cv2, "imwrite", lambda *_: failure == "empty")
+        monkeypatch.setattr(cv2, "imencode", lambda *_: (failure == "empty", np.empty(0, np.uint8)))
 
     controller._run_image_job(UpscaleJob(str(source), str(source.parent)))
     messages = controller.poll()

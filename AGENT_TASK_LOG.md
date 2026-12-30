@@ -4,6 +4,7 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 ## Summary (update every run)
 
+- 2026-12-30: GUI-20261230-accented-paths - photos in folders or files with accents now open and save on Windows. See GUI_UX_TASK_LOG.md. PR #15, awaiting a second-run review.
 - 2026-12-28T20:27:00Z: Stopped paused `PreviewCanvas` timer spinning in `gui/widgets/preview_canvas.py`, tracked and destroyed `QueuePanel` right-click `tk.Menu` handles in `gui/widgets/queue_panel.py`, cleaned up all `ToolTip` event bindings and `ThumbnailToolTip` cached images in `gui/widgets/tooltip.py`, and verified in `tests/test_gui.py`. See `GUI_UX_TASK_LOG.md`.
 
 - 2026-12-23T22:23:00Z: Closed `PIL.Image` file handles immediately via context managers in `RealESRGANApp._on_worker_message()` and `_on_queue_item_selected()`, hardened `_poll_worker()`, `_on_close()`, and `PreviewCanvas._stop_video()` teardown timer handling, and verified immediate Windows file release in `tests/test_gui.py`. See `GUI_UX_TASK_LOG.md`.
@@ -56,9 +57,6 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 ## Needs human
 
 ## In Progress
-
-- 2026-12-30T00:14:00Z | Claude | GUI-20261230-accented-paths | run RUN-20261230T0004Z-claude | claude/epic-hawking-dsc6l3 | base dd7b46f | Photos in folders or files with accents (`Imágenes`) may fail with "Cannot read" on Windows. Details in GUI_UX_TASK_LOG.md.
-
 
 - 2026-12-22T22:17:00Z | Dot | GUI-20261222-safe-save-as | base f1430fa | protect sources and existing file bytes during Save As; CI pending.
 - 2026-12-27 | Claude | GUI-20261222-safe-save-as | review with master 193ff461 and #13 on Linux: confirmed master can overwrite a queued original through Save As, and this branch refuses it. Fixed: saved copies became private (0600) on Linux and macOS, now they keep the permissions of the result. New test fails without the fix. Linux suite: only 2 tests fail, also on master (need `os.startfile` and a window manager). Drag and drop was off in these runs.

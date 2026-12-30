@@ -4,7 +4,6 @@
 
 ## In Progress
 
-- GUI-20261230-accented-paths - 2026-12-30T00:14:00Z, Claude, run RUN-20261230T0004Z-claude, base dd7b46f, branch `claude/epic-hawking-dsc6l3`. Backlog item "cv2.imread and cv2.imwrite may fail for folders or files with accents". First step: failing tests on the Windows runner.
 
 
 
@@ -14,6 +13,14 @@
 
 
 ## Completed
+
+### Task: GUI-20261230-accented-paths - Photos in folders or files with accents could not be opened on Windows
+- **Implemented**: 2026-12-30 (UTC), Claude, run RUN-20261230T0004Z-claude, base `dd7b46f`, branch `claude/epic-hawking-dsc6l3`, PR #15. Needs a second-run review because it changes how results are saved.
+- **Problem**: on Windows OpenCV cannot open names with accents or other scripts. Any photo below a folder such as `Imágenes` ended in "Cannot read", although the preview showed it. Seen on the Windows runner for the commit with only the tests: 5 of 5 such photos failed, the plain name passed.
+- **Fix**: `read_image` and `write_image` in `gui/utils/image_utils.py`. Python reads and writes the file, OpenCV only decodes and encodes. The result is still written to a temporary file first and then moved into place.
+- **Verification**: 54 combinations of file type, channels and bit depth give byte-identical files and the same pixels as `cv2.imread` and `cv2.imwrite`. Full suite on Linux: 149 passed, 7 skipped, and the same 2 failures as on master (143 passed). See the PR for the Windows check of the final commit.
+- **Test change**: `test_failed_image_export_preserves_previous_output` now simulates the failing encoder through `cv2.imencode`, because `cv2.imwrite` is no longer used. What it checks is unchanged.
+- **Not checked**: the before and after view of videos with accents in the path, and a real model on Windows.
 
 ### Task: GUI-20261228-phone-rotation - Portrait phone photos came out sideways, portrait phone videos scrambled
 - **Implemented**: 2026-12-28 (UTC), Claude, run RUN-20261228T0004Z-claude, base `7f94030`, branch `claude/epic-hawking-1dwmh1`. Needs a second-run review because results change. See the branch PR for merge status.
@@ -742,7 +749,7 @@
 ## Backlog
 
 - [Correctness - Medium] **Alpha upsampler** in Settings has no effect: `UpscaleController` never passes `alpha_upsampler` to `enhance` (read in the code 2026-12-28). It also is not remembered between sessions.
-- [Correctness - Check on Windows] `cv2.imread` and `cv2.imwrite` may fail for folders or files with accents such as `Imágenes`, although the preview shows them. Test on Windows, then read and write through `np.fromfile`/`imdecode` and `imencode` if confirmed.
+- ~~[Correctness - Check on Windows] `cv2.imread` and `cv2.imwrite` may fail for folders or files with accents such as `Imágenes`, although the preview shows them. Test on Windows, then read and write through `np.fromfile`/`imdecode` and `imencode` if confirmed.~~ (Confirmed and fixed 2026-12-30, GUI-20261230-accented-paths)
 - [UX - Low] Dropping or opening only unsupported files does nothing and says nothing (`_on_files_received` in `gui/app.py`).
 - [UX - Low] TIFF files with a rotation note fail with "Cannot read" (OpenCV 4.14 and 5.1).
 

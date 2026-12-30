@@ -31,6 +31,27 @@ def is_supported_file(path: str | Path) -> bool:
     return Path(path).suffix.lower() in ALL_EXTENSIONS
 
 
+def read_image(path: str | Path) -> Optional[np.ndarray]:
+    """``cv2.imread(path, cv2.IMREAD_UNCHANGED)`` for any path; None if unreadable.
+
+    On Windows OpenCV cannot open names with accents or other scripts, so
+    Python reads the file and OpenCV only decodes it.
+    """
+    try:
+        data = np.fromfile(path, np.uint8)
+    except OSError:
+        return None
+    return cv2.imdecode(data, cv2.IMREAD_UNCHANGED) if data.size else None
+
+
+def write_image(path: str | Path, pixels: np.ndarray) -> None:
+    """``cv2.imwrite`` for any path. Raises OSError or cv2.error on failure."""
+    ok, data = cv2.imencode(Path(path).suffix, pixels)
+    if not ok or data.size == 0:
+        raise OSError("The image encoder did not produce any data.")
+    Path(path).write_bytes(data.data)
+
+
 _ORIENTATION_TAG = 0x0112
 
 
