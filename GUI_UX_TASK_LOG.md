@@ -4,6 +4,8 @@
 
 ## In Progress
 
+- GUI-20261230-accented-paths - 2026-12-30T00:14:00Z, Claude, run RUN-20261230T0004Z-claude, base dd7b46f, branch `claude/epic-hawking-dsc6l3`. Backlog item "cv2.imread and cv2.imwrite may fail for folders or files with accents". First step: failing tests on the Windows runner.
+
 
 
 ## Blocked / Needs Review
@@ -25,6 +27,7 @@
   - A video turned by an angle such as 60 degrees came out correct on master and scrambled here, because the size was swapped although FFmpeg keeps it. The size is now swapped only within 1 degree of 90 or 270, as FFmpeg does.
   - Both new tests fail without the fix. Full suite on Linux: 143 passed, 7 skipped, and the same 2 failures as on master 9e7f8d7 (122 passed).
   <!-- RESUME: A run other than RUN-20261228T0004Z-claude and RUN-20261229T0004Z-claude reviews the last commit, repeats the suite and merges the PR. -->
+  [Reconciled 2026-12-30 by Claude: reviewed again by run RUN-20261230T0004Z-claude and merged, PR #14, dd7b46f]
 
 - GUI-20261222-safe-save-as - 2026-12-22T22:17:00Z, Dot, base f1430fa. Save As previously copied directly over originals or prior results, mislabeled format, and surfaced exceptions. Stage copy and atomically replace, reject source/result aliases and different extensions, show errors. Actual GUI regression tests use stub model and synthetic PNGs. CI pending. [Reconciled 2026-12-28 by Claude: PR #12 merged 2026-12-27]
 
