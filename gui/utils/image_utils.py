@@ -4,7 +4,9 @@ import os
 from pathlib import Path
 from typing import Optional, Tuple
 
-from PIL import Image
+import cv2
+import numpy as np
+from PIL import Image, ImageOps
 
 # Formats accepted by cv2.imread and the GUI file dialogs
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif"}
@@ -29,6 +31,64 @@ def is_supported_file(path: str | Path) -> bool:
     return Path(path).suffix.lower() in ALL_EXTENSIONS
 
 
+_ORIENTATION_TAG = 0x0112
+
+
+def upright(img: Image.Image) -> Image.Image:
+    """Turn a photo the way its camera's rotation note says, like any viewer does."""
+    try:
+        return ImageOps.exif_transpose(img)
+    except Exception:
+        return img  # unreadable note: show the picture as stored
+
+
+def _png_may_hold_note(path: str | Path) -> bool:
+    """Whether a PNG has a block that can carry a rotation note.
+
+    Only the block headers are read. Pillow decodes the whole picture before
+    it answers "no note", which would freeze the window for large files.
+    """
+    with open(path, "rb") as f:
+        f.seek(8)  # PNG signature
+        while len(header := f.read(8)) == 8:
+            length, kind = int.from_bytes(header[:4], "big"), header[4:]
+            if kind == b"eXIf":
+                return True
+            keyword = f.read(min(length, 22)) if kind in (b"tEXt", b"zTXt", b"iTXt") else b""
+            if keyword.startswith((b"Raw profile type exif", b"XML:com.adobe.xmp")):
+                return True
+            f.seek(length - len(keyword) + 4, 1)  # rest of the block and its checksum
+    return False
+
+
+def _exif_orientation(path: str | Path) -> int:
+    """Return the EXIF orientation (1-8) of *path*; 1 when absent or unreadable."""
+    try:
+        with Image.open(path) as img:
+            if img.format == "PNG" and not _png_may_hold_note(path):
+                return 1
+            value = img.getexif().get(_ORIENTATION_TAG, 1)
+    except Exception:
+        return 1
+    return value if value in range(1, 9) else 1
+
+
+def apply_exif_orientation(path: str | Path, pixels: np.ndarray) -> np.ndarray:
+    """Turn *pixels*, read from *path* with ``cv2.IMREAD_UNCHANGED``, upright.
+
+    That flag keeps 16-bit values and transparency but skips the rotation
+    note, and results are saved without the note, so it is applied here.
+    Pixels are only moved, never resampled. OpenCV already turns TIFF files.
+    """
+    if Path(path).suffix.lower() in (".tif", ".tiff"):
+        return pixels
+    orientation = _exif_orientation(path)
+    if orientation in (5, 6, 7, 8):
+        pixels = cv2.transpose(pixels)
+    flip = {2: 1, 3: -1, 4: 0, 6: 1, 7: -1, 8: 0}.get(orientation)
+    return pixels if flip is None else cv2.flip(pixels, flip)
+
+
 def get_image_info(path: str | Path) -> dict:
     """Return basic metadata for an image file.
 
@@ -38,8 +98,9 @@ def get_image_info(path: str | Path) -> dict:
     info: dict = {"path": str(p), "size_bytes": p.stat().st_size}
     try:
         with Image.open(p) as img:
-            info["width"] = img.width
-            info["height"] = img.height
+            info["width"], info["height"] = img.size
+            if _exif_orientation(p) in (5, 6, 7, 8):
+                info["width"], info["height"] = img.height, img.width
             info["mode"] = img.mode  # "RGB", "RGBA", "L", etc.
             info["format"] = img.format  # "JPEG", "PNG", …
     except Exception:
@@ -63,8 +124,6 @@ def _to_preview_rgb(img: Image.Image) -> Image.Image:
       clips every value above 255, so most of such an image turned white.
     """
     if img.mode in ("I;16", "I;16L", "I;16B", "I", "F"):
-        import numpy as np
-
         arr = np.asarray(img, dtype=np.float64)
         peak = arr.max(initial=0)
         if img.mode == "F":
@@ -96,7 +155,7 @@ def generate_thumbnail(
         with Image.open(path) as img:
             img.draft("RGB", (max_size, max_size))  # fast JPEG downscale
             img.thumbnail((max_size, max_size), Image.LANCZOS)
-            return _to_preview_rgb(img)
+            return _to_preview_rgb(upright(img))
     except Exception:
         return None
 

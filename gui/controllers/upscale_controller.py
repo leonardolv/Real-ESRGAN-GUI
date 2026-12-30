@@ -216,6 +216,9 @@ class UpscaleController:
                 self._post(MsgType.ERROR, f"Cannot read: {job.input_path}")
                 return
 
+            from gui.utils.image_utils import apply_exif_orientation
+            img = apply_exif_orientation(job.input_path, img)
+
             # Detect image mode
             if len(img.shape) == 3 and img.shape[2] == 4:
                 img_mode = "RGBA"

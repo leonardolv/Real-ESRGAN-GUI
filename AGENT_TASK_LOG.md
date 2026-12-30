@@ -57,6 +57,7 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 ## In Progress
 
+
 - 2026-12-22T22:17:00Z | Dot | GUI-20261222-safe-save-as | base f1430fa | protect sources and existing file bytes during Save As; CI pending.
 - 2026-12-27 | Claude | GUI-20261222-safe-save-as | review with master 193ff461 and #13 on Linux: confirmed master can overwrite a queued original through Save As, and this branch refuses it. Fixed: saved copies became private (0600) on Linux and macOS, now they keep the permissions of the result. New test fails without the fix. Linux suite: only 2 tests fail, also on master (need `os.startfile` and a window manager). Drag and drop was off in these runs.
 
@@ -65,6 +66,8 @@ Status: in progress (Claude) - see Completed.
 
 
 ## Completed
+
+- 2026-12-28T00:40:00Z | Claude | GUI-20261228-phone-rotation | base 7f94030 | claude/epic-hawking-1dwmh1 | Rotation of phone photos and videos. See GUI_UX_TASK_LOG.md. Implemented, PR waits for a second-run review.
 
 - 2026-12-22T23:44:00Z | Dot | PACKAGE-20261222-gui-install | base f1430fa | Correct fork installation and invalid package requirement metadata. Baseline wheel metadata failed on pip extra-index directive; fixed wheel builds and all 13 metadata dependencies verified locally. Windows clean install/launch CI pending; no model inference, release or merge.
 
