@@ -2257,3 +2257,53 @@ def test_worker_error_batch_completion_and_selection_save_sync(tmp_path):
                 pass
             gc.collect()
 
+
+def test_preview_canvas_unbinds_toplevel_shortcuts_and_releases_failed_video(monkeypatch, tmp_path):
+    """Destroying PreviewCanvas unbinds toplevel shortcuts and failed VideoCapture handles are released."""
+    from unittest.mock import MagicMock
+    from gui.widgets import preview_canvas as pc_mod
+
+    root = ctk.CTk()
+    root.withdraw()
+    try:
+        sentinel_id = root.bind("<space>", lambda e: None, add="+")
+        canvas = PreviewCanvas(root)
+        bindings = list(canvas._top_bindings)
+        assert len(bindings) == 6
+        assert all(fid in root.bind(seq) for _t, seq, fid in bindings)
+
+        # Failed VideoCapture is released and video state resets cleanly
+        failed_cap = MagicMock()
+        failed_cap.isOpened.return_value = False
+        monkeypatch.setattr(pc_mod.cv2, "VideoCapture", lambda *_a, **_kw: failed_cap)
+        canvas.set_input_video(str(tmp_path / "missing.mp4"))
+        assert failed_cap.release.called
+        assert canvas._input_video_cap is None
+        assert canvas._is_video is False
+
+        canvas.set_output_video(str(tmp_path / "missing_out.mp4"))
+        assert canvas._output_video_cap is None
+        assert canvas._has_output is False
+
+        # _step_forward on 0-frame video never goes negative
+        canvas._is_video = True
+        canvas._total_frames = 0
+        canvas._current_frame = 0
+        canvas._step_forward()
+        assert canvas.current_frame() == 0
+
+        # Destroying PreviewCanvas unbinds its toplevel shortcuts while preserving caller bindings
+        canvas.destroy()
+        assert canvas._top_bindings == []
+        assert all(fid not in root.bind(seq) for _t, seq, fid in bindings)
+        assert sentinel_id in root.bind("<space>")
+        canvas._on_zoom_in_shortcut()
+        canvas._on_zoom_out_shortcut()
+        canvas._on_zoom_fit_shortcut()
+        canvas._nudge_slider_left()
+        canvas._nudge_slider_right()
+        canvas._toggle_slider()
+        root.unbind("<space>", sentinel_id)
+    finally:
+        root.destroy()
+

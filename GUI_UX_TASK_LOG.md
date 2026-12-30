@@ -13,6 +13,24 @@
 
 ## Completed
 
+### Task: Unbind PreviewCanvas toplevel shortcuts on destroy, clean up app tooltips on destroy(), and release failed VideoCapture handles (2026-12-30T15:22:00Z)
+- **Completed**: 2026-12-30
+- **Problem / Root Cause**:
+  - `PreviewCanvas.__init__()` (`gui/widgets/preview_canvas.py`) bound 6 keyboard shortcuts (`<Control-equal>`, `<Control-minus>`, `<Control-0>`, `<Left>`, `<Right>`, `<space>`) on `self.winfo_toplevel()` without `add="+"` and never unbound them in `destroy()`, leaving stale bindings that raised `_tkinter.TclError` after `PreviewCanvas` destruction while the toplevel existed.
+  - `PreviewCanvas.set_input_video()` and `set_output_video()` did not release `cv2.VideoCapture` handles or reset video state when `isOpened()` returned `False`, and `_step_forward()` allowed `_current_frame` to become `-1` when `_total_frames == 0`.
+  - `RealESRGANApp.destroy()` (`gui/app.py`) did not destroy `_status_tooltip` or `_gpu_tooltip` when `destroy()` was called directly instead of `_on_close()`.
+- **Solution & Code Changes**:
+  - `gui/widgets/preview_canvas.py`:
+    - Stored `(top, seq, funcid)` pairs bound with `add="+"` in `self._top_bindings`, unbound them in `destroy()`, added `_is_alive()` / `_destroyed` guards across shortcut handlers and `_render()`, released failed `VideoCapture` handles and reset `_is_video` / `_has_output` when `isOpened()` is `False`, and clamped `_step_forward()` to `max(0, self._total_frames - 1)`.
+  - `gui/app.py`:
+    - Destroyed `_status_tooltip` and `_gpu_tooltip` inside `RealESRGANApp.destroy()`.
+  - `tests/test_gui.py`:
+    - Added `test_preview_canvas_unbinds_toplevel_shortcuts_and_releases_failed_video`.
+- **Test Results & Verification Evidence** (`QT_QPA_PLATFORM=offscreen`, Python 3.14.3):
+  - `ruff check gui/widgets/preview_canvas.py gui/app.py --select F821,F822,F823,E9,F63,F7,B023,F811`: `All checks passed!`.
+  - `python -u -m pytest tests/test_same_name_outputs.py tests/test_gui_image_output.py tests/test_gui.py -q --tb=short`: `63 passed in 101.96s`.
+- **Status**: Completed
+
 ### Task: GUI-20261228-phone-rotation - Portrait phone photos came out sideways, portrait phone videos scrambled
 - **Implemented**: 2026-12-28 (UTC), Claude, run RUN-20261228T0004Z-claude, base `7f94030`, branch `claude/epic-hawking-1dwmh1`. Needs a second-run review because results change. See the branch PR for merge status.
 - **Problem**: phones store portrait shots sideways plus a rotation note. The app ignored the note and saved the result without it, so photos came out sideways. FFmpeg does apply it while decoding, but the app cut the frames using the stored width and height, so portrait videos were scrambled and still shown as Done.
