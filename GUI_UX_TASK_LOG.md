@@ -6,12 +6,21 @@
 
 
 
+
 ## Blocked / Needs Review
 
 
 
 
 ## Completed
+
+### Task: GUI-20261230-accented-paths - Photos in folders or files with accents could not be opened on Windows
+- **Implemented**: 2026-12-30 (UTC), Claude, run RUN-20261230T0004Z-claude, base `dd7b46f`, branch `claude/epic-hawking-dsc6l3`, PR #15. Needs a second-run review because it changes how results are saved.
+- **Problem**: on Windows OpenCV cannot open names with accents or other scripts. Any photo below a folder such as `Imágenes` ended in "Cannot read", although the preview showed it. Seen on the Windows runner for the commit with only the tests: 5 of 5 such photos failed, the plain name passed.
+- **Fix**: `read_image` and `write_image` in `gui/utils/image_utils.py`. Python reads and writes the file, OpenCV only decodes and encodes. The result is still written to a temporary file first and then moved into place.
+- **Verification**: 54 combinations of file type, channels and bit depth give byte-identical files and the same pixels as `cv2.imread` and `cv2.imwrite`. Full suite on Linux: 149 passed, 7 skipped, and the same 2 failures as on master (143 passed). See the PR for the Windows check of the final commit.
+- **Test change**: `test_failed_image_export_preserves_previous_output` now simulates the failing encoder through `cv2.imencode`, because `cv2.imwrite` is no longer used. What it checks is unchanged.
+- **Not checked**: the before and after view of videos with accents in the path, and a real model on Windows.
 
 ### Task: Unbind PreviewCanvas toplevel shortcuts on destroy, clean up app tooltips on destroy(), and release failed VideoCapture handles (2026-12-30T15:22:00Z)
 - **Completed**: 2026-12-30
@@ -43,6 +52,7 @@
   - A video turned by an angle such as 60 degrees came out correct on master and scrambled here, because the size was swapped although FFmpeg keeps it. The size is now swapped only within 1 degree of 90 or 270, as FFmpeg does.
   - Both new tests fail without the fix. Full suite on Linux: 143 passed, 7 skipped, and the same 2 failures as on master 9e7f8d7 (122 passed).
   <!-- RESUME: A run other than RUN-20261228T0004Z-claude and RUN-20261229T0004Z-claude reviews the last commit, repeats the suite and merges the PR. -->
+  [Reconciled 2026-12-30 by Claude: reviewed again by run RUN-20261230T0004Z-claude and merged, PR #14, dd7b46f]
 
 - GUI-20261222-safe-save-as - 2026-12-22T22:17:00Z, Dot, base f1430fa. Save As previously copied directly over originals or prior results, mislabeled format, and surfaced exceptions. Stage copy and atomically replace, reject source/result aliases and different extensions, show errors. Actual GUI regression tests use stub model and synthetic PNGs. CI pending. [Reconciled 2026-12-28 by Claude: PR #12 merged 2026-12-27]
 
@@ -757,7 +767,7 @@
 ## Backlog
 
 - [Correctness - Medium] **Alpha upsampler** in Settings has no effect: `UpscaleController` never passes `alpha_upsampler` to `enhance` (read in the code 2026-12-28). It also is not remembered between sessions.
-- [Correctness - Check on Windows] `cv2.imread` and `cv2.imwrite` may fail for folders or files with accents such as `Imágenes`, although the preview shows them. Test on Windows, then read and write through `np.fromfile`/`imdecode` and `imencode` if confirmed.
+- ~~[Correctness - Check on Windows] `cv2.imread` and `cv2.imwrite` may fail for folders or files with accents such as `Imágenes`, although the preview shows them. Test on Windows, then read and write through `np.fromfile`/`imdecode` and `imencode` if confirmed.~~ (Confirmed and fixed 2026-12-30, GUI-20261230-accented-paths)
 - [UX - Low] Dropping or opening only unsupported files does nothing and says nothing (`_on_files_received` in `gui/app.py`).
 - [UX - Low] TIFF files with a rotation note fail with "Cannot read" (OpenCV 4.14 and 5.1).
 

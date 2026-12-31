@@ -4,6 +4,8 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 ## Summary (update every run)
 
+- 2026-12-30: GUI-20261230-accented-paths - photos in folders or files with accents now open and save on Windows. See GUI_UX_TASK_LOG.md. PR #15, awaiting a second-run review.
+
 - 2026-12-30T15:22:00Z: Unbound `PreviewCanvas` toplevel keyboard shortcuts in `destroy()`, guarded shortcut/render handlers after destruction, released failed `VideoCapture` handles and clamped empty-video `_step_forward()` in `gui/widgets/preview_canvas.py`, cleaned up status/GPU tooltips in `RealESRGANApp.destroy()` (`gui/app.py`), and verified in `tests/test_gui.py`. See `GUI_UX_TASK_LOG.md`.
 
 - 2026-12-28T20:27:00Z: Stopped paused `PreviewCanvas` timer spinning in `gui/widgets/preview_canvas.py`, tracked and destroyed `QueuePanel` right-click `tk.Menu` handles in `gui/widgets/queue_panel.py`, cleaned up all `ToolTip` event bindings and `ThumbnailToolTip` cached images in `gui/widgets/tooltip.py`, and verified in `tests/test_gui.py`. See `GUI_UX_TASK_LOG.md`.
@@ -58,7 +60,6 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 ## Needs human
 
 ## In Progress
-
 
 - 2026-12-22T22:17:00Z | Dot | GUI-20261222-safe-save-as | base f1430fa | protect sources and existing file bytes during Save As; CI pending.
 - 2026-12-27 | Claude | GUI-20261222-safe-save-as | review with master 193ff461 and #13 on Linux: confirmed master can overwrite a queued original through Save As, and this branch refuses it. Fixed: saved copies became private (0600) on Linux and macOS, now they keep the permissions of the result. New test fails without the fix. Linux suite: only 2 tests fail, also on master (need `os.startfile` and a window manager). Drag and drop was off in these runs.

@@ -211,12 +211,12 @@ class UpscaleController:
             self._post(MsgType.PROGRESS, {"percent": 10, "status": "Reading image…"})
 
             # Read input
-            img = cv2.imread(job.input_path, cv2.IMREAD_UNCHANGED)
+            from gui.utils.image_utils import apply_exif_orientation, read_image
+            img = read_image(job.input_path)
             if img is None:
                 self._post(MsgType.ERROR, f"Cannot read: {job.input_path}")
                 return
 
-            from gui.utils.image_utils import apply_exif_orientation
             img = apply_exif_orientation(job.input_path, img)
 
             # Detect image mode
@@ -276,6 +276,8 @@ class UpscaleController:
 
     @staticmethod
     def _save_image_output(input_path: str, save_path: str, output: np.ndarray) -> None:
+        from gui.utils.image_utils import write_image
+
         source, destination = Path(input_path), Path(save_path)
         if source.resolve() == destination.resolve() or (
             destination.exists() and source.samefile(destination)
@@ -288,8 +290,7 @@ class UpscaleController:
         ) as staged:
             temp_path = Path(staged.name)
         try:
-            if not cv2.imwrite(str(temp_path), output) or temp_path.stat().st_size == 0:
-                raise OSError("The image encoder did not write an output file.")
+            write_image(temp_path, output)
             os.replace(temp_path, destination)
         finally:
             temp_path.unlink(missing_ok=True)
