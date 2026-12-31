@@ -4,7 +4,7 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 ## Summary (update every run)
 
-- 2026-12-30: GUI-20261230-accented-paths - photos in folders or files with accents now open and save on Windows. See GUI_UX_TASK_LOG.md. PR #15, awaiting a second-run review.
+- 2026-12-30: GUI-20261230-accented-paths - photos in folders or files with accents now open and save on Windows. See GUI_UX_TASK_LOG.md. PR #15, reviewed again and merged 2026-12-31 (3c3c992).
 
 - 2026-12-30T15:22:00Z: Unbound `PreviewCanvas` toplevel keyboard shortcuts in `destroy()`, guarded shortcut/render handlers after destruction, released failed `VideoCapture` handles and clamped empty-video `_step_forward()` in `gui/widgets/preview_canvas.py`, cleaned up status/GPU tooltips in `RealESRGANApp.destroy()` (`gui/app.py`), and verified in `tests/test_gui.py`. See `GUI_UX_TASK_LOG.md`.
 
@@ -61,14 +61,17 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 
 ## In Progress
 
+## Completed
+
 - 2026-12-22T22:17:00Z | Dot | GUI-20261222-safe-save-as | base f1430fa | protect sources and existing file bytes during Save As; CI pending.
+  [Reconciled 2026-12-31 by Claude: PR #12 merged]
+
 - 2026-12-27 | Claude | GUI-20261222-safe-save-as | review with master 193ff461 and #13 on Linux: confirmed master can overwrite a queued original through Save As, and this branch refuses it. Fixed: saved copies became private (0600) on Linux and macOS, now they keep the permissions of the result. New test fails without the fix. Linux suite: only 2 tests fail, also on master (need `os.startfile` and a window manager). Drag and drop was off in these runs.
+  [Reconciled 2026-12-31 by Claude: PR #12 merged]
 
 ### 2026-12-20 - Preview thumbnails: transparency and 16-bit images (gui/utils/image_utils.py)
 Status: in progress (Claude) - see Completed.
-
-
-## Completed
+  [Reconciled 2026-12-31 by Claude: the entry itself points to its Completed record]
 
 - 2026-12-28T00:40:00Z | Claude | GUI-20261228-phone-rotation | base 7f94030 | claude/epic-hawking-1dwmh1 | Rotation of phone photos and videos. See GUI_UX_TASK_LOG.md. Implemented, PR waits for a second-run review.
 
