@@ -60,6 +60,7 @@ Shared continuity file for automated maintenance runs. Multiple agents may work 
 ## Needs human
 
 ## In Progress
+- 2027-01-01T00:24Z | Claude | GUI-20270101-alpha-setting | claude/epic-hawking-letatc | base b99352e | The Alpha Channel choice in Settings has no effect. See GUI log.
 
 ## Completed
 

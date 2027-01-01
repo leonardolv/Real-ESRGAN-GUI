@@ -4,6 +4,9 @@
 
 ## In Progress
 
+### GUI-20270101-alpha-setting: the Alpha Channel choice did nothing
+- 2027-01-01T00:24Z | Claude | claude/epic-hawking-letatc | base b99352e | RUN-20270101T0004Z-claude. Scope: pass the choice to the engine, remember it, and make bicubic really bicubic.
+
 
 
 
