@@ -142,6 +142,8 @@ Features:
 
 **Phone photos and videos:** phones often store portrait shots sideways with a rotation note. The preview, the size in the queue and the result are all upright, as in any photo viewer. For example, a portrait JPG shown as 3000 x 4000 becomes 12000 x 16000 at scale 4. Portrait results made with an earlier version may be sideways (photos) or scrambled (videos): select the original again and press **Upscale** to replace them. A TIFF with a rotation note may be refused with "Cannot read"; save it as PNG first.
 
+**Transparent pictures:** **Alpha Channel** in Settings decides how transparency is enlarged. `realesrgan` uses the model. `bicubic` is a plain smooth resize, which is faster. Earlier versions ignored this choice and always used the model. For example, add a logo with a transparent background, choose `bicubic` and press **Upscale**: the colors are the same as with `realesrgan`, only the edge of the transparency differs. The app remembers the choice. **Face Enhancement (GFPGAN)** does not use it.
+
 **Files with the same name:** results never replace each other. For example, add `day1/IMG_01.png` and `day2/IMG_01.png` and press **Process All**: the output folder gets `IMG_01_out.png` and `IMG_01_out_2.png` (with the default suffix), and selecting either row shows its own before/after. Upscaling the same file again replaces its own earlier result. The app only remembers this while it is open, so to keep results from an earlier session choose another **Output Folder** or suffix first.
 
 ### ⚡ Quick Inference

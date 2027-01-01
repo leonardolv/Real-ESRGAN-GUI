@@ -4,6 +4,14 @@
 
 ## In Progress
 
+### GUI-20270101-alpha-setting: the Alpha Channel choice did nothing
+- 2027-01-01T00:24Z | Claude | claude/epic-hawking-letatc | base b99352e | RUN-20270101T0004Z-claude. Scope: pass the choice to the engine, remember it, and make bicubic really bicubic.
+- **Problem**: choosing `bicubic` gave exactly the same file as `realesrgan`, and the choice was forgotten at the next start. The engine option called bicubic used linear interpolation.
+- **Fix**: the controller passes the choice for pictures with transparency, the app saves and restores it, and the engine uses bicubic, limited to the valid range. The default result does not change.
+- **Verification**: `tests/test_alpha_setting.py` uses the real window, worker, files and RealESRGANer with a stand-in network, for 8 and 16 bit. The result matches the separate bicubic code in PyTorch. All 5 cases fail on the base. Full suite on Linux, Python 3.12, in three processes: 157 passed, 5 skipped, 2 failed. The same 2 `test_gui.py` tests fail on the clean base. README updated.
+- **Not checked**: Windows and a real model.
+<!-- RESUME: a run other than RUN-20270101T0004Z-claude reviews the PR, because it changes results made with bicubic. -->
+
 
 
 
@@ -766,7 +774,7 @@
 
 ## Backlog
 
-- [Correctness - Medium] **Alpha upsampler** in Settings has no effect: `UpscaleController` never passes `alpha_upsampler` to `enhance` (read in the code 2026-12-28). It also is not remembered between sessions.
+- ~~[Correctness - Medium] **Alpha upsampler** in Settings has no effect: `UpscaleController` never passes `alpha_upsampler` to `enhance` (read in the code 2026-12-28). It also is not remembered between sessions.~~ (GUI-20270101-alpha-setting)
 - ~~[Correctness - Check on Windows] `cv2.imread` and `cv2.imwrite` may fail for folders or files with accents such as `Imágenes`, although the preview shows them. Test on Windows, then read and write through `np.fromfile`/`imdecode` and `imencode` if confirmed.~~ (Confirmed and fixed 2026-12-30, GUI-20261230-accented-paths)
 - [UX - Low] Dropping or opening only unsupported files does nothing and says nothing (`_on_files_received` in `gui/app.py`).
 - [UX - Low] TIFF files with a rotation note fail with "Cannot read" (OpenCV 4.14 and 5.1).

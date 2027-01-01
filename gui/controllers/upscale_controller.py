@@ -234,7 +234,9 @@ class UpscaleController:
                     img, has_aligned=False, only_center_face=False, paste_back=True
                 )
             else:
-                output, _ = upsampler.enhance(img, outscale=job.outscale)
+                # Only pictures with transparency have a choice to make
+                options = {"alpha_upsampler": job.alpha_upsampler} if img_mode == "RGBA" else {}
+                output, _ = upsampler.enhance(img, outscale=job.outscale, **options)
 
             if self._cancelled():
                 return

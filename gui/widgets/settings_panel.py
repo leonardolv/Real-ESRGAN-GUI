@@ -15,6 +15,9 @@ import customtkinter as ctk
 from gui.controllers.model_manager import ModelInfo, ModelManager
 from gui.widgets.tooltip import ToolTip
 
+# Choices that RealESRGANer.enhance understands for the transparency
+ALPHA_UPSAMPLERS = ("realesrgan", "bicubic")
+
 
 class SettingsPanel(ctk.CTkScrollableFrame):
     """Right-hand settings sidebar.
@@ -296,13 +299,14 @@ class SettingsPanel(ctk.CTkScrollableFrame):
         self._alpha_dropdown = ctk.CTkOptionMenu(
             self,
             variable=self._alpha_var,
-            values=["realesrgan", "bicubic"],
+            values=list(ALPHA_UPSAMPLERS),
             command=lambda v: self._emit("alpha_upsampler", v),
             width=248,
             cursor="hand2",
         )
         self._alpha_dropdown.pack(padx=16, pady=(2, 8))
-        self._add_tooltip(self._alpha_dropdown, "Upsampling technique for transparency / alpha channels")
+        self._add_tooltip(self._alpha_dropdown, "How transparency is enlarged. realesrgan: with the model. "
+                          "bicubic: plain smooth resize, faster. Pictures without transparency do not change.")
 
     # ================================================================== #
     #  Section 4: Output                                                  #
@@ -473,6 +477,8 @@ class SettingsPanel(ctk.CTkScrollableFrame):
             self._fp32_var.set(settings["fp32"])
         if "denoise_strength" in settings:
             self._denoise_var.set(settings["denoise_strength"])
+        if settings.get("alpha_upsampler") in ALPHA_UPSAMPLERS:
+            self._alpha_var.set(settings["alpha_upsampler"])
         if "output_format" in settings:
             self._ext_var.set(settings["output_format"])
         if "output_suffix" in settings:
