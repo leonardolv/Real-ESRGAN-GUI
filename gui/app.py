@@ -677,6 +677,7 @@ class RealESRGANApp(ctk.CTk, TkinterDnD.DnDWrapper if HAS_DND else object):
             "face_enhance": "face_enhance",
             "fp32": "fp32",
             "denoise_strength": "denoise_strength",
+            "alpha_upsampler": "alpha_upsampler",
             "output_ext": "output_format",
             "suffix": "output_suffix",
             "output_folder": "output_folder",
